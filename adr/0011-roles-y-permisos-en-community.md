@@ -100,6 +100,13 @@ Un **bitmask** sobre el campo `permissions` que ya tiene `roles`. Cada permiso e
 | 6 | 64 | `BAN_MEMBERS` | Banear y revocar baneos | `community` |
 | 7 | 128 | `MANAGE_SERVER` | Editar la configuración del servidor | `community` |
 | 8 | 256 | `ADMINISTRATOR` | Todo, sin chequear bit por bit | `community` y `chat` |
+| 9 | 512 | `MANAGE_MESSAGES` | Borrar mensajes de otros (SCRUM-45) | `chat` |
+
+> Esta tabla es el catálogo inicial, más `MANAGE_MESSAGES`. Los permisos que se agregan después
+> siguen las reglas de este ADR y no lo modifican: sus bits están en la nota de
+> `community.member.permissions-changed` de [`eventos.md`](../arquitectura/eventos.md), y la lista
+> completa de nombres, en el enum `Permission` de
+> [`community.yaml`](../arquitectura/contratos/community.yaml).
 
 Reglas, que valen para los dos servicios:
 
@@ -152,6 +159,27 @@ de idempotencia están en [`eventos.md`](../arquitectura/eventos.md).
 
 El bitmask **no viaja en el JWT**: cambia sin que el token cambie, y un token vive más que una
 edición de permisos.
+
+### Los roles de cada miembro, solo para las menciones (SCRUM-47)
+
+Desde el Sprint 4 cada entrada de `members` lleva también **`roleIds`**: los ids de todos los roles
+que el miembro tiene en ese momento, incluido el rol por defecto.
+
+```json
+{ "userId": "a1b2...", "permissions": 73, "roleIds": ["5e6f..."] }
+```
+
+Esto no cambia la decisión de arriba. **`chat` conoce los `roleIds` únicamente para resolver una
+mención a un rol** (`<@&roleId>`): necesita saber a quiénes avisarle. Sigue sin rehacer el OR de los
+permisos, sin conocer qué permite cada rol y sin la jerarquía: lo que un miembro puede hacer sigue
+saliendo del bitmask que `community` ya calculó. Si `chat` usara los `roleIds` para decidir un
+permiso, estaría repitiendo la regla en dos lugares, que es lo que este ADR evita.
+
+Se agregó al mismo evento y no a uno nuevo porque los roles de un miembro cambian en los mismos casos
+en que ya se publica (asignar o quitar un rol, entrar al servidor, borrar un rol), y así el
+bitmask y los roles llegan juntos, con el mismo orden y la misma regla de idempotencia. El campo es
+compatible hacia atrás: un consumidor que lo ignore sigue funcionando, y un evento sin él no pisa los
+roles que `chat` ya tenía guardados. Detalle en la nota ⁴ de [`eventos.md`](../arquitectura/eventos.md).
 
 ## Consecuencias
 
