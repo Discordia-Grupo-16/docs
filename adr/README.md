@@ -26,6 +26,7 @@ Si agregás un ADR, agregá el renglón acá en el mismo PR.
 | [ADR-0017](0017-eventos-de-ui-por-el-websocket.md) | Eventos de UI por el WebSocket de `chat`, en lugar del polling del front | Reemplazado parcialmente por [ADR-0019](0019-suscripcion-a-avisos-separada-de-mensajes.md) | 2026-11-01 |
 | [ADR-0018](0018-recupero-segundo-factor-y-ticket-del-websocket.md) | Recupero de contraseña, segundo factor y ticket de un solo uso del WebSocket | Aceptado | 2026-11-07 |
 | [ADR-0019](0019-suscripcion-a-avisos-separada-de-mensajes.md) | Suscripción a avisos separada de la de mensajes en `chat` | Aceptado | 2026-11-12 |
+| [ADR-0020](0020-silenciado-no-publica-la-camara.md) | Un miembro silenciado por un moderador tampoco publica la cámara | Propuesto | 2026-11-28 |
 
 ## De servicio (referencia)
 
