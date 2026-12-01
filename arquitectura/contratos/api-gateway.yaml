@@ -943,6 +943,113 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/banned_words:
+    post:
+      summary: '[proxy → community] Banear una palabra en un servidor'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → POST /banned_words.
+      operationId: gatewayCreateBannedWord
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/BanWordRequest'
+      responses:
+        '201':
+          description: Ver community.yaml → POST /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    get:
+      summary: '[proxy → community] Listar las palabras baneadas de un servidor'
+      description: >
+        Requiere `MANAGE_SERVER`. `server_id` es obligatorio; `limit` admite
+        de 1 a 100 y `offset` debe ser mayor o igual a cero. Ver
+        community.yaml → GET /banned_words.
+      operationId: gatewayListBannedWords
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Ver community.yaml → GET /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/banned_words/{word_id}:
+    delete:
+      summary: '[proxy → community] Desbanear una palabra'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → DELETE /banned_words/{word_id}.
+      operationId: gatewayDeleteBannedWord
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: word_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ver community.yaml → DELETE /banned_words/{word_id}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/servers/{serverId}/invites:
     post:
       summary: '[proxy → community] Generar invitación'
@@ -1415,6 +1522,148 @@ paths:
           $ref: '#/components/responses/Conflict'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/incidents:
+    post:
+      summary: '[proxy → identity] Notificar un nuevo incidente'
+      description: Solo staff; identity valida el rol del usuario.
+      operationId: gatewayCreateIncident
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'identity.yaml#/components/schemas/CreateIncidentRequest'
+      responses:
+        '201':
+          description: Ver identity.yaml → POST /incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      summary: '[proxy → identity] Listar incidentes abiertos'
+      operationId: gatewayListIncidents
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/admin:
+    get:
+      summary: '[proxy → identity] Listar todos los incidentes (backoffice)'
+      description: Solo staff; identity responde 403 si el rol no es staff.
+      operationId: gatewayListIncidentsAdmin
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents/admin
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/{incident_id}:
+    delete:
+      summary: '[proxy → identity] Marcar un incidente como resuelto'
+      description: Solo staff; identity responde 404 si el incidente no existe.
+      operationId: gatewayResolveIncident
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Ver identity.yaml → DELETE /incidents/{incident_id}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
 
   /api/v1/servers/{serverId}/roles/:
     get:
