@@ -24,18 +24,15 @@ paths:
       description: >
         SCRUM-50. Busca mensajes en todos los canales de texto del servidor
         a los que el usuario tiene acceso (`VIEW_CHANNEL`). Requiere al menos
-        uno de los filtros `q` (texto) o `author` (nombre de autor); si
+        uno de los filtros `q` (texto) o `authorId` (UUID del autor); si
         ninguno está presente responde `400`.
 
         **Búsqueda por texto (`q`)**: subcadena case-insensitive sobre el
         campo `content` del mensaje.
 
-        **Búsqueda por autor (`author`)**: subcadena case-insensitive sobre
-        `authorName`, el nombre que el autor tenía al enviar el mensaje
-        (snapshot denormalizado). Un mismo usuario puede tener mensajes con
-        nombres distintos si cambió su nombre de perfil. Los mensajes
-        anteriores a la implementación de SCRUM-50 no tienen `authorName` y
-        no aparecerán en este filtro.
+        **Búsqueda por autor (`authorId`)**: match exacto por UUID contra el
+        campo `authorId` del mensaje. El cliente obtiene el UUID del autor
+        desde la lista de miembros del servidor (`GET /servers/{serverId}/members/`).
 
         **Paginación**: cursor `before` (UUID del último mensaje recibido)
         con límite configurable (máximo 20, por defecto 20). Resultados en
@@ -51,11 +48,12 @@ paths:
             type: string
           description: Texto a buscar (subcadena case-insensitive en el contenido del mensaje).
         - in: query
-          name: author
+          name: authorId
           required: false
           schema:
             type: string
-          description: Nombre de autor a filtrar (subcadena case-insensitive en `authorName`).
+            format: uuid
+          description: UUID del autor a filtrar (match exacto contra `authorId` del mensaje).
         - in: query
           name: before
           required: false
@@ -89,8 +87,8 @@ paths:
                     description: true si hay más resultados disponibles con un cursor `before` más antiguo.
         '400':
           description: >
-            Ningún filtro provisto (`q` ni `author`), `limit` fuera de
-            rango, o `before` no es un UUID válido.
+            Ningún filtro provisto (`q` ni `authorId`), `limit` fuera de
+            rango, `before` o `authorId` no son UUIDs válidos.
           content:
             application/problem+json:
               schema:
@@ -830,13 +828,6 @@ components:
           type: string
           format: uuid
           description: Referencia a User.id en `identity`. El cliente resuelve nombre/avatar vía identity.
-        authorName:
-          type: string
-          description: >
-            Nombre de pantalla del autor en el momento en que se envió el
-            mensaje (snapshot denormalizado, SCRUM-50). Ausente en mensajes
-            anteriores a la implementación de búsqueda. No se actualiza si el
-            usuario cambia su nombre de perfil.
         content:
           type: string
           minLength: 1
@@ -882,13 +873,6 @@ components:
           type: string
           minLength: 1
           maxLength: 2000
-        authorName:
-          type: string
-          description: >
-            Nombre de pantalla del autor al momento del envío (SCRUM-50).
-            El cliente lo incluye para que `chat` lo persista como snapshot
-            y lo pueda usar en búsquedas por autor. Campo opcional; si está
-            ausente el mensaje no es buscable por nombre.
         attachments:
           type: array
           items:
