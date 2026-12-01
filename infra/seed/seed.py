@@ -16,12 +16,20 @@ Las contraseñas salen solo de variables de entorno, nunca de argumentos:
 from __future__ import annotations
 
 import argparse
+import asyncio
+import json
 import os
 import sys
 import time
+import uuid
 from dataclasses import dataclass, field
+from datetime import datetime, timezone
+from pathlib import Path
+from urllib.parse import quote
 
 import httpx
+import websockets
+from websockets.exceptions import ConnectionClosed, InvalidStatus
 
 # --- Datos de la demo --------------------------------------------------------
 
@@ -72,6 +80,30 @@ ESTRUCTURA = [
 # "Sala 1": se lo renombra en vez de borrarlo (el seed nunca borra).
 CANAL_DE_VOZ_POR_DEFECTO = "voz-general"
 
+# La conversación de #general, #anuncios y #moderadores, en orden. Los papeles salen
+# de las constantes de arriba: @everyone y la mención al rol piden MENTION_EVERYONE,
+# que tienen el dueño y el moderador. Los textos pueden llevar {u_<clave>} (el ID
+# del usuario) y {rol_moderador}; los IDs reales salen de las secciones anteriores.
+# (canal, autor, texto, adjunto en assets/ o None)
+CONVERSACION = [
+    ("general", DUENO, "¡Bienvenidos a Discordia Demo! Este es el canal general.", None),
+    ("general", MODERADOR, "Hola a todos, soy moderador del servidor. Cualquier cosa me avisan.", None),
+    ("general", "milton", "¡Buenas! ¿Ya probaron el canal de voz?", None),
+    ("general", DUENO, "Sí, entren a Sala 1 cuando quieran. <@{u_milton}>, te toca mostrar los permisos por canal.", None),
+    ("general", "franco", "Les dejo el logo del proyecto.", "logo.png"),
+    ("general", "tomas", "Genial. Yo me ocupo de mostrar el estado de la plataforma.", None),
+    ("general", "franco", "Y las reglas del servidor, para que las tengan a mano.", "reglas.txt"),
+    ("general", BLANCO, "Perdón por llegar tarde, ¿qué me perdí?", None),
+    ("general", DUENO, "<@&{rol_moderador}> por favor tengan un ojo en el canal durante la demo.", None),
+    ("general", DUENO, "@everyone la demo arranca en cinco minutos.", None),
+    ("anuncios", DUENO, "La demo final es el jueves. Revisen el guion antes de entrar.", None),
+    ("moderadores", MODERADOR, "Este canal es solo para moderación.", None),
+]
+CANALES_CON_MENSAJES = ("general", "anuncios", "moderadores")
+CARPETA_ASSETS = Path(__file__).parent / "assets"
+TIPOS_ASSETS = {".png": "image/png", ".txt": "text/plain"}
+TIMEOUT_ACK = 10  # segundos esperando el message.ack
+
 MAX_REINTENTOS_429 = 6
 MAX_REINTENTOS_RED = 3
 ESPERA_MAXIMA_429 = 120  # segundos; un Retry-After más largo se trata como error
@@ -96,14 +128,16 @@ class ErrorApi(Exception):
 
 CREADO = "creado"
 YA_ESTABA = "ya estaba"
+CORREGIDO = "corregido"
 SALTEADO = "salteado"
 
 
 class Registro:
-    """Cuenta, por sección, lo que se creó, lo que ya estaba y lo que se salteó.
+    """Cuenta, por sección, lo que se creó, lo que ya estaba, lo que se corrigió y lo salteado.
 
-    Los pasos siguientes suman secciones llamando a `creado`, `ya_estaba` y
-    `salteado`; la tabla final sale sola de lo que se haya registrado.
+    `corregido` es el estado deseado (S5): algo existía pero estaba movido y el seed
+    lo devolvió a su lugar (un baneo levantado, por ejemplo). Los pasos siguientes
+    suman secciones llamando a estos métodos; la tabla final sale sola.
     """
 
     def __init__(self) -> None:
@@ -111,7 +145,7 @@ class Registro:
 
     def _seccion(self, nombre: str) -> dict:
         return self._secciones.setdefault(
-            nombre, {CREADO: 0, YA_ESTABA: 0, SALTEADO: 0, "motivos": []}
+            nombre, {CREADO: 0, YA_ESTABA: 0, CORREGIDO: 0, SALTEADO: 0, "motivos": []}
         )
 
     def creado(self, seccion: str, detalle: str) -> None:
@@ -121,6 +155,10 @@ class Registro:
     def ya_estaba(self, seccion: str, detalle: str) -> None:
         self._seccion(seccion)[YA_ESTABA] += 1
         print(f"  [{seccion}] ya estaba: {detalle}")
+
+    def corregido(self, seccion: str, detalle: str) -> None:
+        self._seccion(seccion)[CORREGIDO] += 1
+        print(f"  [{seccion}] corregido: {detalle}")
 
     def salteado(self, seccion: str, motivo: str) -> None:
         fila = self._seccion(seccion)
@@ -135,12 +173,13 @@ class Registro:
         nombres = list(self._secciones)
         ancho = max([len("Sección")] + [len(n) for n in nombres])
         print()
-        print(f"{'Sección':<{ancho}} | creado | ya estaba | salteado")
-        print(f"{'-' * ancho}-+--------+-----------+---------")
+        print(f"{'Sección':<{ancho}} | creado | ya estaba | corregido | salteado")
+        print(f"{'-' * ancho}-+--------+-----------+-----------+---------")
         for nombre in nombres:
             fila = self._secciones[nombre]
             print(
-                f"{nombre:<{ancho}} | {fila[CREADO]:>6} | {fila[YA_ESTABA]:>9} | {fila[SALTEADO]:>8}"
+                f"{nombre:<{ancho}} | {fila[CREADO]:>6} | {fila[YA_ESTABA]:>9} | "
+                f"{fila[CORREGIDO]:>9} | {fila[SALTEADO]:>8}"
             )
         for nombre in nombres:
             for motivo in self._secciones[nombre]["motivos"]:
@@ -208,19 +247,23 @@ class Cliente:
         token: str | None = None,
         json: dict | None = None,
         campos: dict[str, str] | None = None,
+        archivos: dict[str, tuple[str, bytes, str]] | None = None,
         params: dict | None = None,
         aceptar: tuple[int, ...] = (),
     ) -> httpx.Response:
         """Hace el pedido y devuelve la respuesta.
 
         `campos` se manda como multipart/form-data, igual que `FormData` en la web.
+        `archivos` suma partes de archivo al multipart: {campo: (nombre, bytes, tipo)}.
         `aceptar` lista códigos de error que el llamador espera (por ejemplo 409) y
         quiere recibir en vez de una excepción.
         """
         url = self.base_url + ruta
         headers = {"Authorization": f"Bearer {token}"} if token else {}
         # httpx solo arma multipart si hay `files`: (None, valor) manda un campo de texto.
-        files = {k: (None, str(v)) for k, v in campos.items()} if campos else None
+        files = {k: (None, str(v)) for k, v in campos.items()} if campos else {}
+        files.update(archivos or {})
+        files = files or None
 
         intentos_429 = 0
         intentos_red = 0
@@ -288,6 +331,7 @@ class Demo:
     categorias: dict[str, str] = field(default_factory=dict)  # nombre -> categoryId
     canales: dict[str, str] = field(default_factory=dict)  # nombre -> channelId
     codigo_invitacion: str | None = None
+    sin_adjuntos: bool = False  # --sin-adjuntos: #general se escribe sin los dos archivos
 
     def requerir(self, valor, de_donde: str):
         """Devuelve `valor` o saltea la sección si la anterior no lo dejó."""
@@ -306,6 +350,8 @@ SEC_SERVIDOR = "Servidor"
 SEC_ROLES = "Roles"
 SEC_CANALES = "Categorías y canales"
 SEC_MEMBRESIAS = "Invitación y membresías"
+SEC_MENSAJES = "Mensajes"
+SEC_ESTADO = "Estado deseado"
 
 
 def _email(clave: str) -> str:
@@ -504,6 +550,9 @@ def seccion_membresias(demo: Demo) -> None:
         if demo.usuarios[clave] in ya_miembros:
             demo.registro.ya_estaba(SEC_MEMBRESIAS, f"{clave} es miembro")
             continue
+        if clave == BLANCO and _lo_corrige_estado_deseado(demo, servidor, demo.usuarios[clave]):
+            print(f"  ({clave} no es miembro: lo resuelve la sección «{SEC_ESTADO}»)")
+            continue
         demo.pedir(clave, "POST", f"/api/v1/invites/{demo.codigo_invitacion}/accept")
         demo.registro.creado(SEC_MEMBRESIAS, f"{clave} aceptó la invitación")
 
@@ -521,6 +570,240 @@ def seccion_membresias(demo: Demo) -> None:
         demo.registro.creado(SEC_MEMBRESIAS, f"{MODERADOR} recibió {ROL_MODERADOR}")
 
 
+def _lo_corrige_estado_deseado(demo: Demo, servidor: str, usuario_id: str) -> bool:
+    """¿El blanco que no es miembro lo devuelve «Estado deseado» y no esta sección?
+
+    Sí cuando está baneado (aceptar la invitación daría 403) o cuando la conversación
+    ya está escrita: ahí no hay apuro por que entre antes de los mensajes y volver es
+    una corrección. En un servidor recién armado tiene que entrar ahora, porque
+    escribe en #general.
+    """
+    if _baneado(demo, servidor, usuario_id):
+        return True
+    general = demo.canales.get("general")
+    if not general:
+        return False
+    return bool(demo.pedir(DUENO, "GET", f"/api/v1/channels/{general}/messages").json()["data"])
+
+
+def _baneado(demo: Demo, servidor: str, usuario_id: str) -> bool:
+    baneos = demo.pedir(DUENO, "GET", f"/api/v1/servers/{servidor}/bans/").json()["data"]
+    return any(b["user_id"] == usuario_id for b in baneos)
+
+
+# --- Mensajes -----------------------------------------------------------------
+
+
+def _subir_adjuntos(demo: Demo) -> dict[str, dict] | None:
+    """Sube los archivos de assets/ (SCRUM-48). None si `/files/upload` no está desplegada."""
+    subidos = {}
+    nombres = sorted({adjunto for *_, adjunto in CONVERSACION if adjunto})
+    for nombre in nombres:
+        archivo = CARPETA_ASSETS / nombre
+        tipo = TIPOS_ASSETS[archivo.suffix]
+        try:
+            respuesta = demo.pedir(
+                "franco",
+                "POST",
+                "/api/v1/files/upload",
+                archivos={"file": (nombre, archivo.read_bytes(), tipo)},
+            )
+        except NoDesplegado:
+            return None
+        subidos[nombre] = respuesta.json()["data"]  # {url, filename, contentType}
+    return subidos
+
+
+def _url_websocket(base_url: str, ticket: str) -> str:
+    esquema = "wss://" if base_url.startswith("https://") else "ws://"
+    resto = base_url.split("://", 1)[1]
+    return f"{esquema}{resto}/api/v1/ws?ticket={quote(ticket, safe='')}"
+
+
+async def _esperar_ack(ws, client_message_id: str, descripcion: str) -> None:
+    """Lee frames hasta el message.ack de este mensaje; un ErrorFrame corta con su código."""
+    while True:
+        try:
+            crudo = await ws.recv()
+        except ConnectionClosed as exc:
+            raise ErrorApi(f"{descripcion}: el socket se cerró antes del ack ({exc})") from exc
+        try:
+            frame = json.loads(crudo)
+        except ValueError:
+            continue
+        tipo = frame.get("type")
+        if tipo == "error":
+            error = frame.get("error", {})
+            raise ErrorApi(f"{descripcion}: ErrorFrame {error.get('code')}: {error.get('message')}")
+        if tipo == "message.ack" and frame.get("clientMessageId") == client_message_id:
+            return
+        # Cualquier otro frame (message.created, mention, invalidate, ...) no es de este mensaje.
+
+
+async def _enviar_conversacion(base_url: str, tickets: dict[str, str], mensajes: list[dict]) -> None:
+    """Manda los mensajes en orden, uno por vez, esperando el ack de cada uno.
+
+    Hay un socket por autor (el ticket es de un solo uso y la conexión es del
+    usuario), pero los mensajes salen en el orden de la conversación aunque se
+    intercalen autores.
+    """
+    conexiones = {}
+    try:
+        for autor, ticket in tickets.items():
+            try:
+                conexiones[autor] = await websockets.connect(
+                    _url_websocket(base_url, ticket), open_timeout=TIMEOUT_ACK
+                )
+            except InvalidStatus as exc:
+                if exc.response.status_code in (404, 405):
+                    raise NoDesplegado("GET /ws no está desplegada") from exc
+                raise ErrorApi(f"GET /ws de {autor}: el handshake dio {exc.response.status_code}") from exc
+            except (OSError, asyncio.TimeoutError) as exc:
+                raise ErrorApi(f"GET /ws de {autor}: no se pudo abrir el socket ({exc})") from exc
+
+        for mensaje in mensajes:
+            ws = conexiones[mensaje["autor"]]
+            client_message_id = str(uuid.uuid4())
+            frame = {
+                "type": "message.send",
+                "channelId": mensaje["canal_id"],
+                "content": mensaje["texto"],
+                "clientMessageId": client_message_id,
+            }
+            if mensaje.get("adjunto"):
+                frame["attachments"] = [mensaje["adjunto"]]
+            await ws.send(json.dumps(frame))
+            descripcion = f"#{mensaje['canal']} / {mensaje['autor']}"
+            try:
+                await asyncio.wait_for(
+                    _esperar_ack(ws, client_message_id, descripcion), TIMEOUT_ACK
+                )
+            except asyncio.TimeoutError as exc:
+                raise ErrorApi(f"{descripcion}: sin message.ack en {TIMEOUT_ACK} s") from exc
+    finally:
+        for ws in conexiones.values():
+            await ws.close()
+
+
+def seccion_mensajes(demo: Demo) -> None:
+    """Escribe la conversación por el WebSocket, solo en los canales sin mensajes (S4).
+
+    #general depende de los adjuntos (SCRUM-48): si `/files/upload` no está desplegada
+    no se escribe y queda vacío, así la primera corrida con SCRUM-48 lo escribe completo.
+    Con --sin-adjuntos se escribe igual, sin los dos archivos, y no cuenta como salteado.
+    #anuncios y #moderadores no dependen de los adjuntos: solo piden estar vacíos.
+    """
+    demo.requerir(demo.servidor_id, SEC_SERVIDOR)
+    ids_canal = {c: demo.requerir(demo.canales.get(c), SEC_CANALES) for c in CANALES_CON_MENSAJES}
+
+    pendientes = []
+    general_con_adjuntos = False
+    for canal in CANALES_CON_MENSAJES:
+        historial = demo.pedir(DUENO, "GET", f"/api/v1/channels/{ids_canal[canal]}/messages").json()
+        if historial["data"]:
+            demo.registro.ya_estaba(SEC_MENSAJES, f"#{canal} ya tiene mensajes")
+            if canal == "general":
+                general_con_adjuntos = any(m.get("attachments") for m in historial["data"])
+                if not general_con_adjuntos and not demo.sin_adjuntos:
+                    demo.registro.salteado(
+                        SEC_MENSAJES,
+                        "#general tiene mensajes pero ninguno con adjunto (se escribió sin "
+                        "SCRUM-48): hay que vaciarlo para que se escriba completo",
+                    )
+        else:
+            pendientes.append(canal)
+
+    adjuntos: dict[str, dict] = {}
+    if "general" in pendientes and not demo.sin_adjuntos:
+        subidos = _subir_adjuntos(demo)
+        if subidos is None:
+            pendientes.remove("general")
+            demo.registro.salteado(
+                SEC_MENSAJES,
+                "SCRUM-48 no desplegada: #general queda vacío hasta que lo esté "
+                "(o correr con --sin-adjuntos)",
+            )
+        else:
+            adjuntos = subidos
+    if not pendientes:
+        return
+
+    ids = {f"u_{clave}": demo.usuarios[clave] for clave in EQUIPO}
+    ids["rol_moderador"] = demo.requerir(demo.roles.get(ROL_MODERADOR), SEC_ROLES)
+    mensajes = [
+        {
+            "canal": canal,
+            "canal_id": ids_canal[canal],
+            "autor": autor,
+            "texto": texto.format(**ids),
+            "adjunto": adjuntos.get(adjunto) if adjunto else None,
+        }
+        for canal, autor, texto, adjunto in CONVERSACION
+        if canal in pendientes
+    ]
+
+    # Un ticket por autor: POST /ws-ticket (30 s de vida, un solo uso).
+    tickets = {
+        autor: demo.pedir(autor, "POST", "/api/v1/ws-ticket").json()["data"]["ticket"]
+        for autor in dict.fromkeys(m["autor"] for m in mensajes)
+    }
+    asyncio.run(_enviar_conversacion(demo.cliente.base_url, tickets, mensajes))
+
+    for canal in pendientes:
+        cantidad = sum(1 for m in mensajes if m["canal"] == canal)
+        nota = " (sin adjuntos)" if canal == "general" and demo.sin_adjuntos else ""
+        demo.registro.creado(SEC_MENSAJES, f"#{canal}: {cantidad} mensajes{nota}")
+
+
+# --- Estado deseado del blanco de la demo (S5) --------------------------------
+
+
+def _silencio_vigente(miembro: dict) -> bool:
+    hasta = miembro.get("muted_until")
+    if not hasta:
+        return False
+    momento = datetime.fromisoformat(hasta.replace("Z", "+00:00"))
+    if momento.tzinfo is None:  # community guarda UTC sin zona
+        momento = momento.replace(tzinfo=timezone.utc)
+    return momento > datetime.now(timezone.utc)
+
+
+def seccion_estado_deseado(demo: Demo) -> None:
+    """Deja al blanco como miembro, sin baneo ni silencio (S5). Informa qué corrigió.
+
+    La demo lo expulsa, banea y silencia en vivo; correr el seed lo devuelve a su lugar.
+    Va al final de todo, y obra el dueño: no depende de la jerarquía del moderador.
+    """
+    servidor = demo.requerir(demo.servidor_id, SEC_SERVIDOR)
+    codigo = demo.requerir(demo.codigo_invitacion, SEC_MEMBRESIAS)
+    blanco = demo.usuarios[BLANCO]
+    base = f"/api/v1/servers/{servidor}"
+
+    # 1. Baneo: sin esto, volver a aceptar la invitación da 403.
+    if _baneado(demo, servidor, blanco):
+        demo.pedir(DUENO, "DELETE", f"{base}/bans/{blanco}")
+        demo.registro.corregido(SEC_ESTADO, f"{BLANCO}: baneo levantado")
+    else:
+        demo.registro.ya_estaba(SEC_ESTADO, f"{BLANCO} sin baneo")
+
+    # 2. Membresía.
+    miembros = demo.pedir(DUENO, "GET", f"{base}/members/").json()["data"]
+    if not any(m["user_id"] == blanco for m in miembros):
+        demo.pedir(BLANCO, "POST", f"/api/v1/invites/{codigo}/accept")
+        demo.registro.corregido(SEC_ESTADO, f"{BLANCO}: volvió a aceptar la invitación")
+        miembros = demo.pedir(DUENO, "GET", f"{base}/members/").json()["data"]
+    else:
+        demo.registro.ya_estaba(SEC_ESTADO, f"{BLANCO} es miembro")
+
+    # 3. Silencio (el silencio sobrevive a irse y volver, por eso va después de volver).
+    miembro = next(m for m in miembros if m["user_id"] == blanco)
+    if _silencio_vigente(miembro):
+        demo.pedir(DUENO, "DELETE", f"{base}/mutes/{blanco}")
+        demo.registro.corregido(SEC_ESTADO, f"{BLANCO}: silencio levantado")
+    else:
+        demo.registro.ya_estaba(SEC_ESTADO, f"{BLANCO} sin silencio")
+
+
 # Orden de ejecución. Los pasos 2 y 3 agregan sus secciones al final, o donde
 # corresponda, sin tocar el resto del programa.
 SECCIONES = [
@@ -529,6 +812,9 @@ SECCIONES = [
     (SEC_ROLES, seccion_roles),
     (SEC_CANALES, seccion_canales),
     (SEC_MEMBRESIAS, seccion_membresias),
+    (SEC_MENSAJES, seccion_mensajes),
+    # Siempre la última: «antes de terminar» deja todo como estaba (S5).
+    (SEC_ESTADO, seccion_estado_deseado),
 ]
 
 
@@ -560,6 +846,12 @@ def main(argv: list[str] | None = None) -> int:
         help="URL del gateway (por defecto http://localhost:8080)",
     )
     parser.add_argument(
+        "--sin-adjuntos",
+        action="store_true",
+        help="escribe #general sin los dos adjuntos (por si SCRUM-48 no llega); "
+        "sin esta opción #general se saltea mientras /files/upload no esté desplegada",
+    )
+    parser.add_argument(
         "--strict",
         action="store_true",
         help="termina con código 1 si alguna sección quedó salteada",
@@ -577,6 +869,7 @@ def main(argv: list[str] | None = None) -> int:
         registro=registro,
         password=contraseñas[0],
         password_staff=contraseñas[1],
+        sin_adjuntos=args.sin_adjuntos,
     )
 
     print(f"Seed contra {cliente.base_url}")
