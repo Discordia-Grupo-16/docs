@@ -943,6 +943,113 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/banned_words:
+    post:
+      summary: '[proxy → community] Banear una palabra en un servidor'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → POST /banned_words.
+      operationId: gatewayCreateBannedWord
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/BanWordRequest'
+      responses:
+        '201':
+          description: Ver community.yaml → POST /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    get:
+      summary: '[proxy → community] Listar las palabras baneadas de un servidor'
+      description: >
+        Requiere `MANAGE_SERVER`. `server_id` es obligatorio; `limit` admite
+        de 1 a 100 y `offset` debe ser mayor o igual a cero. Ver
+        community.yaml → GET /banned_words.
+      operationId: gatewayListBannedWords
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Ver community.yaml → GET /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/banned_words/{word_id}:
+    delete:
+      summary: '[proxy → community] Desbanear una palabra'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → DELETE /banned_words/{word_id}.
+      operationId: gatewayDeleteBannedWord
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: word_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ver community.yaml → DELETE /banned_words/{word_id}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/servers/{serverId}/invites:
     post:
       summary: '[proxy → community] Generar invitación'
