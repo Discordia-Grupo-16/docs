@@ -9,3 +9,8 @@ variable "project_name" {
   default     = "discordia"
   description = "Nombre base para los recursos"
 }
+
+variable "cloudinary_cloud_name" {
+  type        = string
+  description = "Cloudinary cloud name compartido por community y chat (SCRUM-48). Usado por chat para validar que las URLs de adjuntos vengan de Cloudinary."
+}
