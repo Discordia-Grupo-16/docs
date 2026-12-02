@@ -2,19 +2,19 @@
 
 Script que deja la plataforma desplegada con datos para mostrar todo sin armarlos en vivo (SCRUM-183). Habla solo con la **API pública, a través del gateway**: no toca ninguna base. Así los eventos entre servicios se publican igual que con un usuario real (si se insertara un miembro directo en la base de `community`, `chat` nunca se enteraría y ese usuario no podría escribir).
 
-> **Estado:** esta versión cubre usuarios, servidor, roles, categorías, canales, invitación, membresías, mensajes (con menciones y adjuntos) y el estado deseado de Luiyi. El canal con permisos propios y el incidente se suman en pasos siguientes.
+> **Estado:** esta versión cubre usuarios, servidor, roles, categorías, canales, invitación, membresías, mensajes (con menciones y adjuntos) y el estado deseado de Franco y de los roles. El canal con permisos propios se suma en un paso siguiente. El seed no crea incidentes: los publica Tomás en vivo, y uno abierto desde el seed mostraría un aviso de degradación durante toda la demo.
 
 ## Qué deja
 
 | Qué | Detalle |
 | --- | --- |
-| Usuarios | Los seis del equipo, cada uno con su cuenta para entrar desde su dispositivo: `felipe@demo.discordia.dev` (owner), `bruno@…` (Moderador), `milton@…`, `franco@…` y `tomas@…` (miembros) y `luiyi@…` (miembro, blanco de expulsar, banear y silenciar). Quién cumple cada papel está en las constantes `DUENO`, `MODERADOR` y `BLANCO`, al principio de `seed.py` |
+| Usuarios | Los seis del equipo, cada uno con su cuenta para entrar desde su dispositivo: `felipe@demo.discordia.dev` (owner), `bruno@…` (Moderador), `milton@…` y `tomas@…` (Administrador), `luiyi@…` (Colaborador) y `franco@…` (solo `everyone`, blanco de expulsar, banear y silenciar). Quién cumple cada papel está en las constantes `DUENO`, `MODERADOR` y `BLANCO`, al principio de `seed.py` |
 | Servidor | «Discordia Demo», de Felipe |
-| Roles | **Moderador** (`KICK_MEMBERS`, `BAN_MEMBERS`, `MODERATE_MEMBERS`, `MANAGE_MESSAGES`, `MENTION_EVERYONE`), por encima de `everyone`, que sigue como rol por defecto (no se crea un Miembro aparte). Bruno tiene Moderador |
+| Roles | De arriba hacia abajo: **Administrador** (`MANAGE_ROLES`, `MANAGE_CHANNELS`, `MANAGE_SERVER`, `MODERATE_MEMBERS`, `VIEW_AUDIT_LOG`, `MENTION_EVERYONE`), **Moderador** (`KICK_MEMBERS`, `BAN_MEMBERS`, `MODERATE_MEMBERS`, `MANAGE_MESSAGES`, `MANAGE_ROLES`, `VIEW_AUDIT_LOG`, `MENTION_EVERYONE`), **Colaborador** (`MENTION_EVERYONE`) y `everyone`, que sigue como rol por defecto (`VIEW_CHANNEL`, `SEND_MESSAGES`, `CONNECT`, `ADD_REACTIONS`, `ATTACH_FILES`). Las constantes `ROLES` y `PERMISOS_EVERYONE` de `seed.py` dicen también quién tiene cada uno |
 | Categorías y canales | **General**: `#general`, `#anuncios` · **Moderación**: `#moderadores` · **Voz**: `Sala 1` (voz) |
 | Invitación | Un código sin vencimiento ni límite de usos, impreso al final |
-| Mensajes | Una conversación en `#general` (10 mensajes, con una mención a un usuario, una al rol Moderador y un `@everyone`, y dos adjuntos), una en `#anuncios` y una en `#moderadores`. Se escriben por WebSocket, como lo haría la app |
-| Estado deseado | Luiyi termina como miembro, sin baneo y sin silencio, aunque alguien lo haya expulsado, baneado o silenciado entre corridas |
+| Mensajes | Una conversación en `#general` (10 mensajes, con una mención a un usuario, una al rol Moderador y un `@everyone`, y dos adjuntos: `assets/logo.png` y `assets/reglas.pdf`), una en `#anuncios` y una en `#moderadores`. Se escriben por WebSocket, como lo haría la app |
+| Estado deseado | Franco termina como miembro, sin baneo y sin silencio, aunque alguien lo haya expulsado, baneado o silenciado entre corridas. Los roles también: permisos de los tres roles y de `everyone`, quién tiene cuál y el orden Administrador > Moderador > Colaborador. Todo lo que corrige queda como `corregido` |
 
 Todo servidor nuevo trae de fábrica un canal `general`, un canal de voz `voz-general` y un rol por defecto `everyone`. El seed **no borra nada** y los reusa: mueve `general` a la categoría General, renombra `voz-general` a `Sala 1` y deja `everyone` como rol por defecto.
 
@@ -73,7 +73,7 @@ Al final imprime una tabla con una fila por sección y cuatro estados:
 | --- | --- |
 | `creado` | No estaba y lo creó (o lo corrigió, como mover `general` a su categoría) |
 | `ya estaba` | Lo encontró por nombre y no hizo nada |
-| `corregido` | Estaba distinto de lo deseado y lo dejó como debe (por ejemplo, Luiyi expulsado que vuelve a aceptar la invitación, o un baneo o silencio que se levanta) |
+| `corregido` | Estaba distinto de lo deseado y lo dejó como debe (por ejemplo, Franco expulsado que vuelve a aceptar la invitación, un baneo o silencio que se levanta, o un permiso o un rol que se repone) |
 | `salteado` | La ruta no está desplegada (el gateway o el servicio contestan que no existe, o `405`), o la sección depende de otra que se salteó. Imprime el motivo y sigue con las demás. Con `--strict` cuenta como error |
 
 Un `404` de **recurso** (por ejemplo, un servidor que no existe) no es un salteo: es un error y corta el seed con el pedido y la respuesta a la vista.
@@ -81,6 +81,10 @@ Un `404` de **recurso** (por ejemplo, un servidor que no existe) no es un salteo
 ### Mensajes y SCRUM-48
 
 Los mensajes se escriben solo en los canales que no tienen ninguno, así que correrlo de nuevo no duplica nada. `#general` lleva dos adjuntos que se suben con `POST /files/upload` (SCRUM-48): mientras esa ruta no esté desplegada, `#general` **no se escribe** y queda vacío (`salteado: SCRUM-48 no desplegada`), para que la primera corrida con SCRUM-48 lo escriba completo. `#anuncios` y `#moderadores` no dependen de los adjuntos y se escriben igual. Si `#general` ya tiene mensajes pero ninguno con adjunto, también sale salteado (hay que vaciarlo), salvo con `--sin-adjuntos`.
+
+### Estado deseado de los roles
+
+Después de los mensajes, el dueño (Felipe) revisa los roles y corrige lo que difiera: los permisos de Administrador, Moderador, Colaborador y `everyone`, y las asignaciones que falten (solo las agrega: no le quita roles a nadie). En un servidor nuevo los roles se crean en el orden Administrador, Moderador, Colaborador y ya quedan bien ordenados, porque un rol nuevo nace justo encima del más bajo. Si el orden no es Administrador > Moderador > Colaborador, lo corrige con `PUT /servers/{id}/roles/order` (SCRUM-65, con `If-Match` con el ETag de `GET /roles/`). Ese pedido se manda siempre, también con el orden bien, porque así se sabe si SCRUM-65 está desplegada: si no lo está, esa parte queda `salteado` (`SCRUM-65 no desplegada`) y el resto sigue. En un servidor que ya tenía roles creados en otro orden, como el «Discordia Demo» local, el orden recién se arregla cuando SCRUM-65 esté desplegado.
 
 ## Stack local: Redis en el gateway
 

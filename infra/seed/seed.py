@@ -52,22 +52,33 @@ EQUIPO = {
 # tiene que estar en EQUIPO).
 DUENO = "felipe"       # owner del servidor: lo crea y lo administra
 MODERADOR = "bruno"    # recibe el rol Moderador
-BLANCO = "luiyi"       # blanco de expulsar, banear y silenciar
+BLANCO = "franco"      # blanco de expulsar, banear y silenciar: queda solo con `everyone`
 
 NOMBRE_SERVIDOR = "Discordia Demo"
 DESCRIPCION_SERVIDOR = "Servidor de la demo final de Discordia."
 
 # Nombres tal como los expone el contrato de community (permissions.BY_NAME).
-# Moderador se suma a `everyone`, el rol por defecto que community crea con cada
-# servidor, así que solo lleva lo que `everyone` no tiene.
+# Los roles van de arriba hacia abajo, y es el orden que el seed deja y mantiene
+# (S5). Se suman a `everyone`, el rol por defecto que community crea con cada
+# servidor, así que solo llevan lo que `everyone` no tiene.
 ROL_MODERADOR = "Moderador"
-PERMISOS_MODERADOR = [
-    "KICK_MEMBERS",
-    "BAN_MEMBERS",
-    "MODERATE_MEMBERS",
-    "MANAGE_MESSAGES",
-    "MENTION_EVERYONE",
+ROLES = [
+    (
+        "Administrador",
+        ["MANAGE_ROLES", "MANAGE_CHANNELS", "MANAGE_SERVER", "MODERATE_MEMBERS",
+         "VIEW_AUDIT_LOG", "MENTION_EVERYONE"],
+        ["milton", "tomas"],
+    ),
+    (
+        ROL_MODERADOR,
+        ["KICK_MEMBERS", "BAN_MEMBERS", "MODERATE_MEMBERS", "MANAGE_MESSAGES",
+         "MANAGE_ROLES", "VIEW_AUDIT_LOG", "MENTION_EVERYONE"],
+        [MODERADOR],
+    ),
+    ("Colaborador", ["MENTION_EVERYONE"], ["luiyi"]),
 ]
+# Los del rol por defecto de community (permissions.DEFAULT_ROLE_PERMISSIONS).
+PERMISOS_EVERYONE = ["VIEW_CHANNEL", "SEND_MESSAGES", "CONNECT", "ADD_REACTIONS", "ATTACH_FILES"]
 
 # (categoría, [(canal, tipo)]) en el orden en que se muestran.
 ESTRUCTURA = [
@@ -92,8 +103,8 @@ CONVERSACION = [
     ("general", DUENO, "Sí, entren a Sala 1 cuando quieran. <@{u_milton}>, te toca mostrar los permisos por canal.", None),
     ("general", "franco", "Les dejo el logo del proyecto.", "logo.png"),
     ("general", "tomas", "Genial. Yo me ocupo de mostrar el estado de la plataforma.", None),
-    ("general", "franco", "Y las reglas del servidor, para que las tengan a mano.", "reglas.txt"),
-    ("general", BLANCO, "Perdón por llegar tarde, ¿qué me perdí?", None),
+    ("general", "franco", "Y las reglas del servidor, para que las tengan a mano.", "reglas.pdf"),
+    ("general", "luiyi", "Perdón por llegar tarde, ¿qué me perdí?", None),
     ("general", DUENO, "<@&{rol_moderador}> por favor tengan un ojo en el canal durante la demo.", None),
     ("general", DUENO, "@everyone la demo arranca en cinco minutos.", None),
     ("anuncios", DUENO, "La demo final es el jueves. Revisen el guion antes de entrar.", None),
@@ -101,7 +112,7 @@ CONVERSACION = [
 ]
 CANALES_CON_MENSAJES = ("general", "anuncios", "moderadores")
 CARPETA_ASSETS = Path(__file__).parent / "assets"
-TIPOS_ASSETS = {".png": "image/png", ".txt": "text/plain"}
+TIPOS_ASSETS = {".png": "image/png", ".pdf": "application/pdf"}
 TIMEOUT_ACK = 10  # segundos esperando el message.ack
 
 MAX_REINTENTOS_429 = 6
@@ -249,6 +260,7 @@ class Cliente:
         campos: dict[str, str] | None = None,
         archivos: dict[str, tuple[str, bytes, str]] | None = None,
         params: dict | None = None,
+        cabeceras: dict[str, str] | None = None,
         aceptar: tuple[int, ...] = (),
     ) -> httpx.Response:
         """Hace el pedido y devuelve la respuesta.
@@ -260,6 +272,7 @@ class Cliente:
         """
         url = self.base_url + ruta
         headers = {"Authorization": f"Bearer {token}"} if token else {}
+        headers.update(cabeceras or {})
         # httpx solo arma multipart si hay `files`: (None, valor) manda un campo de texto.
         files = {k: (None, str(v)) for k, v in campos.items()} if campos else {}
         files.update(archivos or {})
@@ -352,6 +365,7 @@ SEC_CANALES = "Categorías y canales"
 SEC_MEMBRESIAS = "Invitación y membresías"
 SEC_MENSAJES = "Mensajes"
 SEC_ESTADO = "Estado deseado"
+SEC_ESTADO_ROLES = "Estado deseado: roles"
 
 
 def _email(clave: str) -> str:
@@ -448,25 +462,27 @@ def seccion_servidor(demo: Demo) -> None:
 
 
 def seccion_roles(demo: Demo) -> None:
-    """Crea Moderador, por encima de `everyone`, que sigue como rol por defecto.
+    """Crea los roles que falten, de arriba hacia abajo, encima de `everyone`.
 
     community crea todo servidor con `everyone` como rol por defecto y en la
-    posición más baja. Un rol nuevo nace justo encima de ese, así que Moderador
-    queda por encima sin tocar nada más.
+    posición más baja. Un rol nuevo nace justo encima del más bajo, así que en un
+    servidor nuevo, creados en este orden (Administrador, Moderador, Colaborador),
+    quedan bien ordenados sin tocar nada. Permisos, asignaciones y orden de los que
+    ya existían los corrige «Estado deseado: roles».
     """
     servidor = demo.requerir(demo.servidor_id, SEC_SERVIDOR)
     base = f"/api/v1/servers/{servidor}/roles/"
-    roles = demo.pedir(DUENO, "GET", base).json()["data"]
-    existente = next((r for r in roles if r["name"] == ROL_MODERADOR), None)
-    if existente:
-        demo.roles[ROL_MODERADOR] = existente["id"]
-        demo.registro.ya_estaba(SEC_ROLES, ROL_MODERADOR)
-        return
-    rol = demo.pedir(DUENO, "POST", base, campos={"name": ROL_MODERADOR}).json()["data"]
-    # El rol nace sin permisos; se los da el PATCH, que va en JSON.
-    demo.pedir(DUENO, "PATCH", f"{base}{rol['id']}", json={"permissions": PERMISOS_MODERADOR})
-    demo.roles[ROL_MODERADOR] = rol["id"]
-    demo.registro.creado(SEC_ROLES, f"{ROL_MODERADOR} ({', '.join(PERMISOS_MODERADOR)})")
+    existentes = {r["name"]: r for r in demo.pedir(DUENO, "GET", base).json()["data"]}
+    for nombre, permisos, _ in ROLES:
+        if nombre in existentes:
+            demo.roles[nombre] = existentes[nombre]["id"]
+            demo.registro.ya_estaba(SEC_ROLES, nombre)
+            continue
+        rol = demo.pedir(DUENO, "POST", base, campos={"name": nombre}).json()["data"]
+        # El rol nace sin permisos; se los da el PATCH, que va en JSON.
+        demo.pedir(DUENO, "PATCH", f"{base}{rol['id']}", json={"permissions": permisos})
+        demo.roles[nombre] = rol["id"]
+        demo.registro.creado(SEC_ROLES, f"{nombre} ({', '.join(permisos)})")
 
 
 def seccion_canales(demo: Demo) -> None:
@@ -524,9 +540,14 @@ def _editar_canal(demo: Demo, servidor: str, canal_id: str, **campos: str) -> No
 
 
 def seccion_membresias(demo: Demo) -> None:
-    """Invitación sin vencimiento, membresías de los otros cinco y el rol del moderador."""
+    """Invitación sin vencimiento y membresías de los otros cinco, con su rol al entrar.
+
+    Solo les da rol a los que entran en esta corrida: si a alguien que ya era miembro
+    le falta uno, lo repone «Estado deseado: roles» y lo cuenta como corregido.
+    """
     servidor = demo.requerir(demo.servidor_id, SEC_SERVIDOR)
-    moderador = demo.requerir(demo.roles.get(ROL_MODERADOR), SEC_ROLES)
+    for nombre, _, _ in ROLES:
+        demo.requerir(demo.roles.get(nombre), SEC_ROLES)
     ruta_invitaciones = f"/api/v1/servers/{servidor}/invitations/"
     ruta_miembros = f"/api/v1/servers/{servidor}/members/"
 
@@ -555,19 +576,14 @@ def seccion_membresias(demo: Demo) -> None:
             continue
         demo.pedir(clave, "POST", f"/api/v1/invites/{demo.codigo_invitacion}/accept")
         demo.registro.creado(SEC_MEMBRESIAS, f"{clave} aceptó la invitación")
-
-    # Se vuelve a pedir la lista: el moderador pudo haber entrado recién.
-    miembros = demo.pedir(DUENO, "GET", ruta_miembros).json()["data"]
-    miembro = next(m for m in miembros if m["user_id"] == demo.usuarios[MODERADOR])
-    if any(r["id"] == moderador for r in miembro.get("roles", [])):
-        demo.registro.ya_estaba(SEC_MEMBRESIAS, f"{MODERADOR} tiene {ROL_MODERADOR}")
-    else:
-        demo.pedir(
-            DUENO,
-            "PUT",
-            f"/api/v1/servers/{servidor}/roles/{moderador}/members/{demo.usuarios[MODERADOR]}",
-        )
-        demo.registro.creado(SEC_MEMBRESIAS, f"{MODERADOR} recibió {ROL_MODERADOR}")
+        for nombre, _, quienes in ROLES:
+            if clave in quienes:
+                demo.pedir(
+                    DUENO,
+                    "PUT",
+                    f"/api/v1/servers/{servidor}/roles/{demo.roles[nombre]}/members/{demo.usuarios[clave]}",
+                )
+                demo.registro.creado(SEC_MEMBRESIAS, f"{clave} recibió {nombre}")
 
 
 def _lo_corrige_estado_deseado(demo: Demo, servidor: str, usuario_id: str) -> bool:
@@ -804,6 +820,85 @@ def seccion_estado_deseado(demo: Demo) -> None:
         demo.registro.ya_estaba(SEC_ESTADO, f"{BLANCO} sin silencio")
 
 
+def _orden_deseado(actuales: list[dict], ids_nuestros: dict[str, str]) -> list[str]:
+    """Los ids en el orden pedido: de abajo hacia arriba, como los devuelve el GET.
+
+    Los tres roles de la demo quedan Colaborador < Moderador < Administrador, en los
+    mismos lugares que ya ocupaban; cualquier otro rol se queda donde está.
+    """
+    nuestros = set(ids_nuestros.values())
+    de_abajo_hacia_arriba = [ids_nuestros[nombre] for nombre, *_ in reversed(ROLES)]
+    por_poner = iter(de_abajo_hacia_arriba)
+    return [next(por_poner) if r["id"] in nuestros else r["id"] for r in actuales]
+
+
+def seccion_estado_roles(demo: Demo) -> None:
+    """Deja los roles como los pide el guion (S5): permisos, asignaciones y orden.
+
+    Lo corrige el dueño, que no depende de la jerarquía. Todo lo que arregla queda
+    como «corregido». El orden usa PUT /roles/order (SCRUM-65): si no está
+    desplegado, esa parte queda salteada.
+    """
+    servidor = demo.requerir(demo.servidor_id, SEC_SERVIDOR)
+    for nombre, _, _ in ROLES:
+        demo.requerir(demo.roles.get(nombre), SEC_ROLES)
+    base = f"/api/v1/servers/{servidor}/roles/"
+    respuesta = demo.pedir(DUENO, "GET", base)
+    roles = respuesta.json()["data"]  # de abajo hacia arriba
+    version = respuesta.headers.get("etag")  # solo desde SCRUM-65
+
+    # 1. Permisos de los tres roles y de `everyone`.
+    esperados = [(nombre, demo.roles[nombre], permisos) for nombre, permisos, _ in ROLES]
+    por_defecto = next((r for r in roles if r["is_default"]), None)
+    if por_defecto:
+        esperados.append(("everyone", por_defecto["id"], PERMISOS_EVERYONE))
+    por_id = {r["id"]: r for r in roles}
+    for nombre, rol_id, permisos in esperados:
+        if set(por_id[rol_id]["permission_names"]) == set(permisos):
+            demo.registro.ya_estaba(SEC_ESTADO_ROLES, f"permisos de {nombre}")
+            continue
+        demo.pedir(DUENO, "PATCH", f"{base}{rol_id}", json={"permissions": permisos})
+        demo.registro.corregido(SEC_ESTADO_ROLES, f"permisos de {nombre}: {', '.join(permisos)}")
+
+    # 2. Asignaciones: solo pone las que faltan.
+    miembros = demo.pedir(DUENO, "GET", f"/api/v1/servers/{servidor}/members/").json()["data"]
+    por_usuario = {m["user_id"]: m for m in miembros}
+    for nombre, _, quienes in ROLES:
+        for clave in quienes:
+            miembro = por_usuario.get(demo.usuarios[clave])
+            if miembro is None:
+                demo.registro.salteado(SEC_ESTADO_ROLES, f"{clave} no es miembro: no se le puede dar {nombre}")
+            elif any(r["id"] == demo.roles[nombre] for r in miembro.get("roles", [])):
+                demo.registro.ya_estaba(SEC_ESTADO_ROLES, f"{clave} tiene {nombre}")
+            else:
+                demo.pedir(
+                    DUENO, "PUT", f"{base}{demo.roles[nombre]}/members/{demo.usuarios[clave]}"
+                )
+                demo.registro.corregido(SEC_ESTADO_ROLES, f"{clave} recibió {nombre}")
+
+    # 3. Orden. Se manda siempre, también cuando ya está bien: si ya está aplicado,
+    # community contesta sin cambiar nada, y así se sabe si SCRUM-65 está desplegada.
+    actuales = sorted(roles, key=lambda r: (r["position"], r["id"]))
+    deseado = _orden_deseado(actuales, {nombre: demo.roles[nombre] for nombre, *_ in ROLES})
+    try:
+        demo.pedir(
+            DUENO,
+            "PUT",
+            f"{base}order",
+            json={"role_ids": deseado},
+            cabeceras={"If-Match": version or '"sin-version"'},
+        )
+    except NoDesplegado:
+        demo.registro.salteado(
+            SEC_ESTADO_ROLES, "orden de los roles: SCRUM-65 no desplegada (PUT /roles/order)"
+        )
+        return
+    if deseado == [r["id"] for r in actuales]:
+        demo.registro.ya_estaba(SEC_ESTADO_ROLES, "orden Administrador > Moderador > Colaborador")
+    else:
+        demo.registro.corregido(SEC_ESTADO_ROLES, "orden Administrador > Moderador > Colaborador")
+
+
 # Orden de ejecución. Los pasos 2 y 3 agregan sus secciones al final, o donde
 # corresponda, sin tocar el resto del programa.
 SECCIONES = [
@@ -813,6 +908,7 @@ SECCIONES = [
     (SEC_CANALES, seccion_canales),
     (SEC_MEMBRESIAS, seccion_membresias),
     (SEC_MENSAJES, seccion_mensajes),
+    (SEC_ESTADO_ROLES, seccion_estado_roles),
     # Siempre la última: «antes de terminar» deja todo como estaba (S5).
     (SEC_ESTADO, seccion_estado_deseado),
 ]
