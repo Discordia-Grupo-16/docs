@@ -124,6 +124,7 @@ Las reglas de ack, prefetch, backoff y dead-letter (sección anterior) aplican i
 | `community.role.deleted` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, roleId }` ¹¹ | SCRUM-64; ADR-0017 |
 | `community.report.created` | `community` | `chat` (copia del mensaje, cola compartida `chat.report-snapshots`), `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ reportId, serverId, reporterId, targetType, targetId, channelId }` ¹⁸ | Reportar mensaje o usuario; ADR-0017, ADR-0020 |
 | `community.report.reviewed` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, targetType, targetId, reviewedCount }` ¹⁸ | Reportar mensaje o usuario; ADR-0017, ADR-0020 |
+| `community.audit-entry.recorded` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, entryId, action }` ¹⁹ | Ver registro de auditoría de moderación; ADR-0017 |
 | `chat.message.sent` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, createdAt, clientMessageId, mentions: { userIds, roleIds, everyone }, mentionedUserIds }` ¹⁶ | SCRUM-41, SCRUM-47 |
 | `chat.message.updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, editedAt, mentions: { userIds, roleIds, everyone } }` ¹⁰ ¹⁶ | SCRUM-44, SCRUM-47 |
 | `chat.message.deleted` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, deletedAt }` ¹⁰ | SCRUM-45 |
@@ -174,7 +175,7 @@ Reglas de publicación:
   | 12 | 4096 | `MENTION_EVERYONE` | Mencionar a todo el servidor y a un rol (SCRUM-47) | `chat` | No |
   | 13 | 8192 | `ATTACH_FILES` | Adjuntar archivos (SCRUM-48) | `chat` | Sí |
   | 14 | 16384 | `MODERATE_MEMBERS` | Silenciar temporalmente (SCRUM-71), editar las palabras prohibidas (SCRUM-74) y ver y revisar los reportes (Reportar mensaje o usuario) | `community`; `chat`, para las copias de los mensajes reportados y para avisarles a los moderadores (nota ¹⁸) | No |
-  | 15 | 32768 | `VIEW_AUDIT_LOG` | Ver el registro de auditoría de moderación (SCRUM-72) | `community` | No |
+  | 15 | 32768 | `VIEW_AUDIT_LOG` | Ver el registro de auditoría de moderación (SCRUM-72) | `community`; `chat`, para avisarles las entradas nuevas a quienes lo tienen (nota ¹⁹) | No |
 
   Los servidores que ya existían reciben `ADD_REACTIONS` y `ATTACH_FILES` en su rol por defecto con una migración, que no publica este evento: la proyección de `chat` no los tiene hasta el próximo `permissions-changed` de cada servidor. Para la entrega final se parte de bases vacías.
 
@@ -249,7 +250,7 @@ Y las que agrega `roleIds` (SCRUM-47):
    - **Idempotencia y orden:** la marca se aplica por `occurredAt` (`applyIfNewer`), así que un `suspended` atrasado no vuelve a bloquear un servidor ya reactivado, y un duplicado no cambia nada.
 
 ¹⁴ **Silencio temporal de un miembro** (SCRUM-71). `community` los publica **después del commit**. El silencio le saca al miembro la capacidad de enviar, editar y publicar audio, sin terminar su membresía.
-   - **`mutedUntil`** es el instante en que vence, en ISO-8601 **en UTC y con `Z`** (por ejemplo `2026-11-23T18:30:00Z`), a diferencia de las demás fechas de `community`. Se compara contra el reloj en tres lados (`community`, `chat` y el cliente), y sin zona un navegador la leería como hora local. El payload no lleva quién silenció: la auditoría la escribe SCRUM-72, que si lo necesita por el bus puede sumar `mutedBy` (compatible hacia atrás).
+   - **`mutedUntil`** es el instante en que vence, en ISO-8601 **en UTC y con `Z`** (por ejemplo `2026-11-23T18:30:00Z`), a diferencia de las demás fechas de `community`. Se compara contra el reloj en tres lados (`community`, `chat` y el cliente), y sin zona un navegador la leería como hora local. El payload no lleva quién silenció: quién lo hizo queda en el registro de auditoría de `community`, que avisa con su propio evento (nota ¹⁹).
    - **El vencimiento no publica nada.** Al vencer no pasa nada que haya que avisar: `chat` ya guarda `mutedUntil` y compara con su reloj en cada pedido, así que llega solo a la misma conclusión, sin job ni temporizador. Por eso no existe un evento `mute-expired`.
    - **Volver a silenciar publica otro `muted`**, con el `mutedUntil` nuevo: reemplaza al anterior. `unmuted` solo se publica si había un silencio **vigente** que levantar (`muted_until` en el futuro); levantar uno que no existe, o que ya venció, responde bien y no publica (si la fila vencida seguía ahí, se borra igual).
    - **Idempotencia y orden:** marca de agua propia, `muteEventAt`, sobre el documento de membresía de la proyección. Un evento se aplica solo si su `occurredAt` es más nuevo que esa marca, igual que la regla de las proyecciones, pero **independiente** de `lastEventAt` (`member.joined` y `member.left`) y de `permissionsEventAt` (`permissions-changed`): con una sola marca, un `member.joined` nuevo haría ignorar un `muted` más viejo que todavía no llegó. `unmuted` no borra el campo: lo deja en `null` **con su marca**, que es lo que frena a un `muted` atrasado. Un duplicado tiene la misma fecha y se descarta.
@@ -294,6 +295,11 @@ Y las que agrega `roleIds` (SCRUM-47):
    - **Qué hace `chat` con los avisos** (cola por instancia, nota ⁷): por los dos eventos, lee de su proyección los moderadores del servidor (membresías activas con `MODERATE_MEMBERS`, que incluye a `ADMINISTRATOR` y al owner) y les manda `invalidate` con `reports` por `SendToUser` a los que tiene conectados. No sale por `Broadcast(serverId)`: los demás miembros no tienen que enterarse ni de que hubo actividad. Un duplicado solo provoca una relectura.
    - **Al borrarse un servidor** (`community.server.deleted`), `community` borra sus reportes en cascada y `chat` borra las copias de ese servidor.
    - **Sin datos personales:** solo ids.
+
+¹⁹ **Registro de auditoría de moderación** (Ver registro de auditoría de moderación). Las entradas viven en `community`, que las escribe en la misma transacción que la acción de moderación: expulsar, banear, revocar un baneo, silenciar, levantar un silencio o eliminar un rol (ver `GET /servers/{serverId}/audit-log` en [`contratos/community.yaml`](contratos/community.yaml)).
+   - **`community.audit-entry.recorded`** se publica **después del commit**, una vez por entrada. `action` es `kick`, `ban`, `unban`, `mute`, `unmute` o `role_delete`. No lleva el motivo del baneo, ni quién actuó, ni el afectado: el cliente relee el registro por HTTP. Una acción rechazada, o que no cambió nada, no deja entrada y no publica.
+   - **Qué hace `chat`** (cola por instancia, nota ⁷): lee de su proyección los miembros activos del servidor con `VIEW_AUDIT_LOG` (que incluye a `ADMINISTRATOR` y al owner) y les manda `invalidate` con `auditLog` por `SendToUser` a los que tiene conectados. Nunca sale por `Broadcast(serverId)`: el afectado y los demás miembros no se enteran. Un duplicado solo provoca una relectura; si no hay nadie conectado, no manda nada y la entrada queda guardada igual.
+   - **Sin datos personales:** solo ids y la acción.
 
 ## Nota sobre los dos lenguajes
 
