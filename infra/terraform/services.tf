@@ -94,6 +94,10 @@ resource "aws_ecs_task_definition" "chat" {
       type  = "s3"
     }]
 
+    environment = [
+      { name = "CLOUDINARY_CLOUD_NAME", value = var.cloudinary_cloud_name }
+    ]
+
     secrets = [
       { name = "MONGO_URI", valueFrom = aws_ssm_parameter.mongo_uri.arn },
       { name = "RABBITMQ_URL", valueFrom = aws_ssm_parameter.rabbitmq_url.arn }
