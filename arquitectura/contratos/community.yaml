@@ -779,7 +779,7 @@ paths:
       summary: Banear una palabra en un servidor
       description: >
         Agrega una palabra a la lista de palabras baneadas del servidor
-        indicado en `server_id`. Requiere `MANAGE_SERVER`. Publica
+        indicado en `server_id`. Requiere `MODERATE_MEMBERS`. Publica
         `community.banned-word.created` después de guardar el cambio.
       operationId: createBannedWord
       parameters:
@@ -798,7 +798,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/BannedWordEnvelope'
         '403':
-          description: El usuario no tiene `MANAGE_SERVER` en el servidor.
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
           content:
             application/problem+json:
               schema:
@@ -810,7 +810,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
-          description: Request inválida; la palabra debe tener entre 1 y 20 caracteres.
+          description: Request inválida; la palabra, normalizada, debe tener entre 1 y 20 caracteres.
           content:
             application/problem+json:
               schema:
@@ -819,7 +819,7 @@ paths:
       summary: Listar las palabras baneadas de un servidor
       description: >
         Devuelve la lista paginada de palabras baneadas del `server_id`
-        indicado. Requiere `MANAGE_SERVER`. `limit` admite valores de 1 a
+        indicado. Requiere `MODERATE_MEMBERS`. `limit` admite valores de 1 a
         100 y por defecto es 20; `offset` debe ser mayor o igual a cero y
         por defecto es 0.
       operationId: listBannedWords
@@ -854,7 +854,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/BannedWordListResponse'
         '403':
-          description: El usuario no tiene `MANAGE_SERVER` en el servidor.
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
           content:
             application/problem+json:
               schema:
@@ -877,7 +877,7 @@ paths:
       summary: Desbanear una palabra
       description: >
         Elimina la palabra baneada identificada por `word_id` del servidor
-        indicado en `server_id`. Requiere `MANAGE_SERVER`. Publica
+        indicado en `server_id`. Requiere `MODERATE_MEMBERS`. Publica
         `community.banned-word.deleted` después de guardar el cambio.
       operationId: deleteBannedWord
       parameters:
@@ -898,7 +898,7 @@ paths:
         '204':
           description: Palabra eliminada de la lista de baneadas.
         '403':
-          description: El usuario no tiene `MANAGE_SERVER` en el servidor.
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
           content:
             application/problem+json:
               schema:
@@ -2826,7 +2826,7 @@ components:
           type: string
           minLength: 1
           maxLength: 20
-          description: Se recortan los espacios al principio y al final antes de validar.
+          description: Se quitan espacios extremos, se convierte a minúsculas y se eliminan tildes antes de validar.
 
     BannedWord:
       type: object
@@ -2841,6 +2841,7 @@ components:
         word:
           type: string
           maxLength: 20
+          description: Palabra normalizada a minúsculas y sin tildes.
 
     BannedWordEnvelope:
       type: object
