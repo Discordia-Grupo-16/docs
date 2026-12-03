@@ -121,6 +121,7 @@ Las reglas de ack, prefetch, backoff y dead-letter (sección anterior) aplican i
 | `community.server.ownership-transferred` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, previousOwnerId, newOwnerId }` ⁸ | SCRUM-35; ADR-0017 |
 | `community.server.ownership-transfer-changed` | `community` | `chat` (avisos de UI, cola por instancia ⁷) | `{ serverId, fromUserId, toUserId }` ⁸ | SCRUM-35; ADR-0017 |
 | `community.role.deleted` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, roleId }` ¹¹ | SCRUM-64; ADR-0017 |
+| `community.server.roles-reordered` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹⁸ | SCRUM-65; ADR-0017 |
 | `chat.message.sent` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, createdAt, clientMessageId, attachments?, mentions: { userIds, roleIds, everyone }, mentionedUserIds }` ¹⁶ | SCRUM-41, SCRUM-47, SCRUM-48 |
 | `chat.message.updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, editedAt, mentions: { userIds, roleIds, everyone } }` ¹⁰ ¹⁶ | SCRUM-44, SCRUM-47 |
 | `chat.message.deleted` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, deletedAt }` ¹⁰ | SCRUM-45 |
@@ -283,6 +284,9 @@ Y las que agrega `roleIds` (SCRUM-47):
    - **Al dejar un servidor se borran:** cuando `chat` procesa un `community.member.left` (sea `left`, `kicked` o `banned`, nota ³), borra los ajustes del usuario en ese servidor, el del servidor y los de sus canales, y no publica este evento: el cliente los descarta al sacar el servidor de su lista. Si vuelve a entrar, arranca con el valor por defecto. Solo se borra si la membresía guardada sigue inactiva, así un `member.left` viejo que llega después de un `member.joined` nuevo no borra lo que el usuario guardó al volver.
    - **Y al borrarse un servidor o un canal:** con `community.server.deleted`, `chat` borra los ajustes de ese servidor y de sus canales, de todos los usuarios; con `community.channel.deleted`, los de ese canal. Sin mirar nada antes, porque lo borrado no vuelve: repetir el borrado no hace daño. Tampoco publica este evento. Suspender un servidor (`community.server.suspended`) no borra nada, porque se puede reactivar.
    - **Sin datos personales:** solo ids y el nivel elegido.
+
+¹⁸ **Reorden de la jerarquía de roles** (SCRUM-65). Se publica **después del commit** y **solo si el orden cambió**: pedir el orden que ya hay responde `200` sin publicar. No va acompañado de `community.member.permissions-changed`, porque el permiso efectivo es el OR de los roles y no depende del orden ([ADR-0011](../adr/0011-roles-y-permisos-en-community.md)): nadie gana ni pierde canales ni voz. El payload es solo el `serverId`, sin el orden: quien lo recibe relee la lista de roles y la de miembros por HTTP.
+   - **Idempotencia:** igual que los avisos de la nota ⁷, un duplicado solo repite una relectura.
 
 ## Nota sobre los dos lenguajes
 

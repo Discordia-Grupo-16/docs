@@ -1478,9 +1478,16 @@ paths:
     get:
       summary: Listar los roles del servidor
       description: >
-        Ordenados por `position` ascendente. Alcanza con ser miembro: los
-        bitmasks dicen qué puede hacer cada rol, así que no son dato público
-        para cualquier autenticado que conozca un UUID de servidor.
+        Ordenados por `position` ascendente y, a igual posición, por `id`, así
+        que dos lecturas del mismo estado devuelven el mismo orden. Alcanza con
+        ser miembro: los bitmasks dicen qué puede hacer cada rol, así que no
+        son dato público para cualquier autenticado que conozca un UUID de
+        servidor.
+
+
+        La respuesta trae un `ETag` con la versión del **orden** de los roles,
+        que es lo que hay que mandar en `If-Match` para reordenarlos
+        (`PUT /servers/{serverId}/roles/order`, SCRUM-65).
       operationId: listRoles
       parameters:
         - $ref: '#/components/parameters/XUserId'
@@ -1488,6 +1495,11 @@ paths:
       responses:
         '200':
           description: Los roles del servidor.
+          headers:
+            ETag:
+              $ref: '#/components/headers/RoleOrderETag'
+            Cache-Control:
+              $ref: '#/components/headers/NoStore'
           content:
             application/json:
               schema:
@@ -1517,17 +1529,23 @@ paths:
     post:
       summary: Crear un rol
       description: >
-        El rol se crea **sin ningún permiso** y en el **punto más bajo de la
-        jerarquía**, justo encima del rol por defecto, empujando un lugar para
-        arriba a todos los demás. Sin permisos para que crearlo nunca sea una
-        forma indirecta de conceder algo —se los da después el `PATCH`, que sí
+        El rol se crea **sin ningún permiso** y justo encima del rol por
+        defecto, empujando un lugar para arriba a todos los que estaban por
+        encima de él. Sin permisos para que crearlo nunca sea una forma
+        indirecta de conceder algo —se los da después el `PATCH`, que sí
         chequea jerarquía—, y abajo para que tampoco sea una forma indirecta de
         quedar por encima de los roles que ya existían.
 
-        Dos consecuencias para el cliente: el `position` de los otros roles del
+        Desde SCRUM-65 puede haber roles por debajo del rol por defecto (se
+        reordenaron así): esos quedan donde estaban, y el rol nuevo igual nace
+        justo encima del rol por defecto. Si el servidor no tiene rol por
+        defecto, nace encima del más bajo.
+
+        Dos consecuencias para el cliente: el `position` de otros roles del
         servidor **cambia** con esta llamada, así que una lista ya cargada queda
-        vieja y hay que releerla; y el orden entre dos roles es el inverso al de
-        creación. Ver el ADR-0001 de `community`.
+        vieja y hay que releerla (también cambia el `ETag` de la lista); y,
+        mientras nadie reordene, el orden entre dos roles es el inverso al de
+        creación. Ver los ADR-0001 y ADR-0002 de `community`.
       operationId: createRole
       parameters:
         - $ref: '#/components/parameters/XUserId'
@@ -1569,6 +1587,143 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '422':
           description: Nombre vacío o de más de 100 caracteres.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/roles/order:
+    put:
+      summary: Reordenar la jerarquía de roles
+      description: >
+        CA1 y CA2 de "Reordenar jerarquía de roles" (SCRUM-65).
+
+
+        Recibe el orden **completo** de los roles del servidor, del más bajo al
+        más alto (la misma convención que `GET .../roles/`), y les asigna
+        `position` 0, 1, 2… en ese orden, en una sola transacción. No cambia
+        ningún permiso, ninguna asignación ni el rol por defecto, que se mueve
+        como cualquier otro: puede quedar con roles por debajo.
+
+
+        `If-Match` lleva el `ETag` de la lista que el cliente reordenó. Si
+        mientras tanto alguien reordenó, creó o eliminó un rol, responde 412 y
+        no cambia nada: así nadie pisa en silencio el cambio de otro
+        administrador.
+
+
+        El orden de los chequeos define qué código llega:
+
+        1. Servidor inexistente (404).
+
+        2. Sin `MANAGE_ROLES` (403). `ADMINISTRATOR` lo implica y el owner
+        siempre puede. Quien no es miembro cae acá.
+
+        3. Ids repetidos (422). Un cuerpo que no es una lista de UUID
+        responde 422 antes que cualquier otro chequeo, como en el resto del
+        servicio.
+
+        4. Sin `If-Match`, vacío o `*` (428).
+
+        5. Si el orden pedido **ya es el actual**, responde 200 con la lista y
+        su `ETag`, sin cambiar nada y sin publicar, aunque el `If-Match` sea
+        viejo. Es lo que hace idempotentes el doble toque y el reintento
+        después de un corte.
+
+        6. Los ids no son exactamente los roles actuales del servidor (412).
+
+        7. Jerarquía, salvo para el owner: los roles a la altura del rol más
+        alto de quien pide, o por encima, tienen que conservar su orden entre
+        ellos (403, "No podés mover un rol que está a tu altura o por encima en
+        la jerarquía") y seguir ocupando los lugares más altos (403, "No podés
+        subir un rol hasta tu altura o por encima"). Se mira la jerarquía de la
+        base en ese momento.
+
+        8. El `If-Match` no es el `ETag` del orden actual (412).
+
+
+        Después del commit, y solo si el orden cambió, publica
+        `community.server.roles-reordered` con `serverId`. No publica
+        `community.member.permissions-changed`: el permiso efectivo es el OR de
+        los roles y no depende del orden (ADR-0011). Ver el ADR-0002 de
+        `community`.
+      operationId: reorderRoles
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: '#/components/parameters/IfMatchRoleOrder'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RoleOrderUpdate'
+      responses:
+        '200':
+          description: >
+            Los roles en el orden nuevo (o en el actual, si ya estaba aplicado),
+            del más bajo al más alto, con `position` renumerado.
+          headers:
+            ETag:
+              $ref: '#/components/headers/RoleOrderETag'
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Role'
+        '403':
+          description: >
+            Tres motivos, cada uno con su mensaje:
+
+
+            1. Quien pide no tiene `MANAGE_ROLES`: "No tenés permiso para
+            reordenar roles".
+
+
+            2. Cambia el orden de su rol más alto o de alguno de los que están
+            por encima: "No podés mover un rol que está a tu altura o por
+            encima en la jerarquía".
+
+
+            3. Sube un rol a la altura de su rol más alto o por encima: "No
+            podés subir un rol hasta tu altura o por encima".
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Servidor inexistente ("Servidor no encontrado").
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '412':
+          description: >
+            La lista de roles cambió desde que el cliente leyó el `ETag`:
+            alguien reordenó, creó o eliminó un rol. Nada cambia. "La lista de
+            roles cambió mientras la ordenabas. Revisá el orden actual y volvé
+            a intentar". El cliente tiene que releer la lista con su `ETag`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            El cuerpo no es una lista de UUID, o trae ids repetidos ("La lista
+            de roles tiene repetidos").
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '428':
+          description: >
+            Falta `If-Match`, viene vacío o es `*`: "Falta la versión de la
+            lista de roles. Volvé a cargarla".
           content:
             application/problem+json:
               schema:
@@ -2139,6 +2294,36 @@ components:
       schema:
         type: string
       description: Código corto de la invitación (no es el UUID interno del recurso).
+    IfMatchRoleOrder:
+      in: header
+      name: If-Match
+      required: true
+      description: >
+        El `ETag` de la lista de roles que el cliente leyó y está reordenando,
+        tal como vino (con sus comillas). Sin este header, o con `*`, la
+        operación responde 428: nadie puede saltearse la detección de cambios.
+      schema:
+        type: string
+        example: '"3f1c9a0e5b7d2c4a"'
+
+  headers:
+    RoleOrderETag:
+      description: >
+        Versión fuerte del **orden** de los roles del servidor: un hash de sus
+        ids del más bajo al más alto. Cambia al reordenar, crear o eliminar un
+        rol; **no** cambia al editar los permisos o el nombre de un rol ni al
+        marcar otro rol por defecto. No sirve para cachear la lista, solo para
+        mandarlo en `If-Match` al reordenar. Ver el ADR-0002 de `community`.
+      schema:
+        type: string
+        example: '"3f1c9a0e5b7d2c4a"'
+    NoStore:
+      description: >
+        Siempre `no-store`: la lista no se guarda en ningún caché, así ningún
+        navegador ni intermediario devuelve una lista vieja con un `ETag` viejo.
+      schema:
+        type: string
+        enum: [no-store]
 
   schemas:
     Attachment:
@@ -2519,10 +2704,30 @@ components:
             gestionar un rol en su misma posición o por encima, ni actuar
             sobre un miembro cuyo rol más alto esté a su misma altura o
             arriba. Es la regla que impide que un moderador se promueva.
+
+            Cambia al crear un rol y al reordenar
+            (`PUT /servers/{serverId}/roles/order`), que renumera las
+            posiciones de todos los roles del servidor como 0, 1, 2…: no hay
+            que guardarla como dato fijo, solo compararla.
           type: integer
         created_at:
           type: string
           format: date-time
+
+    RoleOrderUpdate:
+      description: >
+        El orden completo de los roles del servidor, del más bajo al más alto,
+        como lo devuelve `GET .../roles/`. Tiene que traer exactamente los
+        roles actuales, cada uno una sola vez.
+      type: object
+      required: [role_ids]
+      properties:
+        role_ids:
+          type: array
+          uniqueItems: true
+          items:
+            type: string
+            format: uuid
 
     UpdateRolePermissionsRequest:
       description: >
