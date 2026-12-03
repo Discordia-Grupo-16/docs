@@ -1,6 +1,6 @@
 # ADR-0020: Un miembro silenciado por un moderador tampoco publica la cámara
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-11-28
 - **Decisores:** Persona 1 (dueño de SCRUM-71 y SCRUM-59). La decisión se consultó con el corrector,
   que la aprobó y pidió dejarla documentada.
