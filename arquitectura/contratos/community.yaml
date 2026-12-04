@@ -18,7 +18,7 @@ info:
     miembro (SCRUM-69) y Revocar baneo (SCRUM-70). Del Sprint 4 suma
     Silenciar temporalmente a un miembro (SCRUM-71), la única acción de
     moderación que no termina la membresía, y Reportar mensaje o usuario
-    (ADR-0020): los reportes viven acá y la copia del mensaje, en `chat`.
+    (ADR-0021): los reportes viven acá y la copia del mensaje, en `chat`.
 
     Del CP2 cubre también Organización de canales: Organizar canales en
     categorías (SCRUM-39) —crear, renombrar, eliminar y reordenar categorías,
@@ -1128,7 +1128,7 @@ paths:
         **El mensaje no se valida acá.** Los mensajes son de `chat` y los
         servicios no se llaman entre sí (ADR-0004): `community` guarda el id
         del mensaje y el del canal, y `chat` guarda una copia del mensaje al
-        consumir `community.report.created` (ADR-0020). Si el mensaje no
+        consumir `community.report.created` (ADR-0021). Si el mensaje no
         existe, es de otro canal o lo escribió quien reporta, el reporte se
         acepta igual y los moderadores ven "Mensaje no encontrado". Por la
         interfaz ninguno de esos casos es posible.

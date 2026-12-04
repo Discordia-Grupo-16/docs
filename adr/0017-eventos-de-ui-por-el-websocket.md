@@ -194,7 +194,7 @@ cuando cambia su perfil.
 | `community.server.ownership-transferred` | No (`community`) | Servidor | `server` |
 | `community.server.ownership-transfer-changed` | No (`community`) | El destinatario y el owner | `ownershipTransfers` |
 | `community.role.deleted` | No (`community`) | Servidor | `roles` y `members` |
-| `community.report.created` y `reviewed` | Sí | Los moderadores del servidor (miembros activos con `MODERATE_MEMBERS` en la proyección), uno por uno con `SendToUser`; nunca todo el servidor | `reports` de ese servidor (ADR-0020) |
+| `community.report.created` y `reviewed` | Sí | Los moderadores del servidor (miembros activos con `MODERATE_MEMBERS` en la proyección), uno por uno con `SendToUser`; nunca todo el servidor | `reports` de ese servidor (ADR-0021) |
 | `community.audit-entry.recorded` | Sí | Los miembros activos con `VIEW_AUDIT_LOG` (en la proyección, que incluye a `ADMINISTRATOR` y al owner), uno por uno con `SendToUser`; nunca todo el servidor | `auditLog` de ese servidor |
 
 Los eventos que todavía no existen los agrega su dueño al catálogo cuando los implementa, y sumar

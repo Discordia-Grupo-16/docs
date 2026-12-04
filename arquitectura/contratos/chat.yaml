@@ -16,7 +16,7 @@ info:
     Del Sprint 4: menciones (SCRUM-47) y preferencias de notificación por
     canal y por servidor, con el atajo de silenciar (SCRUM-78 y SCRUM-77), y
     las copias de los mensajes reportados de "Reportar mensaje o usuario"
-    (ADR-0020).
+    (ADR-0021).
 
 servers:
   - url: http://localhost:8003
@@ -617,8 +617,8 @@ paths:
         el usuario sea miembro activo del servidor con `VIEW_CHANNEL` y
         `CONNECT` en el servidor, y que el canal sea de voz, en ese orden
         (404, 403, 422). Si pasa, firma un token de LiveKit de
-        vida corta que solo permite publicar el micrófono en la sala del
-        canal (ADR-0005). Sin body. Si el usuario tenía otra sala firmada,
+        vida corta que permite publicar el micrófono y la cámara (SCRUM-59) en
+        la sala del canal (ADR-0005). Sin body. Si el usuario tenía otra sala firmada,
         `chat` lo saca de ella con el motivo `other_device`
         (ver VoiceDisconnectReason).
 
@@ -1261,7 +1261,7 @@ paths:
     get:
       summary: Leer las copias de los mensajes reportados
       description: >
-        "Reportar mensaje o usuario" (ADR-0020). Los reportes viven en
+        "Reportar mensaje o usuario" (ADR-0021). Los reportes viven en
         `community`; la copia del mensaje reportado la guarda `chat` al
         consumir `community.report.created`, porque el mensaje es suyo. La
         vista de pendientes de los moderadores pide primero los grupos a
@@ -1746,9 +1746,10 @@ components:
         token:
           type: string
           description: >
-            JWT de acceso firmado para LiveKit. Solo permite publicar el
-            micrófono, o nada si el miembro está silenciado por un moderador
-            (SCRUM-71): en ese caso entra y escucha, pero no puede publicar.
+            JWT de acceso firmado para LiveKit. Permite publicar el
+            micrófono y la cámara (SCRUM-59), o nada si el miembro está
+            silenciado por un moderador (SCRUM-71): en ese caso entra y
+            escucha, pero no puede publicar ni el micrófono ni la cámara.
         url:
           type: string
           description: URL `wss://` de LiveKit a la que se conecta el cliente.
