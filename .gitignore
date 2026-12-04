@@ -24,3 +24,6 @@ entregas/**/*.pdf
 *.tfstate.*
 *.tfvars
 .terraform.lock.*
+
+# Python
+__pycache__/
