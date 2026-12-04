@@ -16,7 +16,7 @@ info:
     Del Sprint 4: menciones (SCRUM-47) y preferencias de notificación por
     canal y por servidor, con el atajo de silenciar (SCRUM-78 y SCRUM-77), y
     las copias de los mensajes reportados de "Reportar mensaje o usuario"
-    (ADR-0020).
+    (ADR-0021).
 
 servers:
   - url: http://localhost:8003
@@ -1261,7 +1261,7 @@ paths:
     get:
       summary: Leer las copias de los mensajes reportados
       description: >
-        "Reportar mensaje o usuario" (ADR-0020). Los reportes viven en
+        "Reportar mensaje o usuario" (ADR-0021). Los reportes viven en
         `community`; la copia del mensaje reportado la guarda `chat` al
         consumir `community.report.created`, porque el mensaje es suyo. La
         vista de pendientes de los moderadores pide primero los grupos a

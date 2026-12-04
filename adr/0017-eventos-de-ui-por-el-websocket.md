@@ -194,7 +194,7 @@ cuando cambia su perfil.
 | `community.server.ownership-transferred` | No (`community`) | Servidor | `server` |
 | `community.server.ownership-transfer-changed` | No (`community`) | El destinatario y el owner | `ownershipTransfers` |
 | `community.role.deleted` | No (`community`) | Servidor | `roles` y `members` |
-| `community.report.created` y `reviewed` | Sí | Los moderadores del servidor (miembros activos con `MODERATE_MEMBERS` en la proyección), uno por uno con `SendToUser`; nunca todo el servidor | `reports` de ese servidor (ADR-0020) |
+| `community.report.created` y `reviewed` | Sí | Los moderadores del servidor (miembros activos con `MODERATE_MEMBERS` en la proyección), uno por uno con `SendToUser`; nunca todo el servidor | `reports` de ese servidor (ADR-0021) |
 
 Los eventos que todavía no existen los agrega su dueño al catálogo cuando los implementa, y sumar
 la fila al consumidor es una línea y un test. Los nombres de la tabla son los que corresponden a la

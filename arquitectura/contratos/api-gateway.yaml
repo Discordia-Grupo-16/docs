@@ -1136,7 +1136,7 @@ paths:
       summary: '[proxy → chat-y-real-time] Leer las copias de los mensajes reportados'
       description: >
         Pide `MODERATE_MEMBERS`, chequeado en la proyección de `chat`
-        (Reportar mensaje o usuario, ADR-0020). Query `messageIds`: entre 1 y
+        (Reportar mensaje o usuario, ADR-0021). Query `messageIds`: entre 1 y
         50 UUID separados por coma.
       operationId: gatewayGetReportSnapshots
       security:

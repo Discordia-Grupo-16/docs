@@ -1,4 +1,4 @@
-# ADR-0020: Reportes de moderación en `community`, con la copia del mensaje por evento
+# ADR-0021: Reportes de moderación en `community`, con la copia del mensaje por evento
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-12-01
