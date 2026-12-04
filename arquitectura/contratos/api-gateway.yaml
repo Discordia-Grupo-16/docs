@@ -943,6 +943,231 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/servers/{serverId}/reports/mine:
+    get:
+      summary: '[proxy → community] Saber si ya tengo un reporte pendiente sobre algo'
+      description: >
+        Pide ser miembro (Reportar mensaje o usuario). Query `targetType` y
+        `targetId`.
+      operationId: gatewayGetMyPendingReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: targetType
+          required: true
+          schema:
+            $ref: 'community.yaml#/components/schemas/ReportTargetType'
+        - in: query
+          name: targetId
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Ver community.yaml → GET .../reports/mine
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'community.yaml#/components/schemas/MyPendingReport'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/reports:
+    post:
+      summary: '[proxy → community] Reportar un mensaje o un usuario'
+      description: >
+        Pide ser miembro (Reportar mensaje o usuario). No se reintenta en el
+        gateway (ADR-0009): el reintento lo decide el cliente con el mismo
+        `clientReportId`.
+      operationId: gatewayCreateReport
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/CreateReportRequest'
+      responses:
+        '201':
+          description: Ver community.yaml → POST .../reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'community.yaml#/components/schemas/Report'
+        '200':
+          description: Reintento del mismo envío. Ver community.yaml → POST .../reports
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'community.yaml#/components/schemas/Report'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/report-groups:
+    get:
+      summary: '[proxy → community] Listar los reportes pendientes, agrupados'
+      description: >
+        Pide `MODERATE_MEMBERS` (Reportar mensaje o usuario). Paginado por
+        cursor: query `before` y `limit`.
+      operationId: gatewayListReportGroups
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Ver community.yaml → GET .../report-groups
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/ReportGroupPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/report-summary:
+    get:
+      summary: '[proxy → community] Contar los grupos de reportes pendientes'
+      description: Pide `MODERATE_MEMBERS` (Reportar mensaje o usuario).
+      operationId: gatewayGetReportSummary
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Ver community.yaml → GET .../report-summary
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'community.yaml#/components/schemas/ReportSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/servers/{serverId}/report-reviews:
+    post:
+      summary: '[proxy → community] Marcar como revisado un grupo de reportes'
+      description: >
+        Pide `MODERATE_MEMBERS` (Reportar mensaje o usuario). Idempotente:
+        revisar lo ya revisado es `204`.
+      operationId: gatewayReviewReportGroup
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/ReportReviewRequest'
+      responses:
+        '204':
+          description: Ver community.yaml → POST .../report-reviews
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/report-snapshots:
+    get:
+      summary: '[proxy → chat-y-real-time] Leer las copias de los mensajes reportados'
+      description: >
+        Pide `MODERATE_MEMBERS`, chequeado en la proyección de `chat`
+        (Reportar mensaje o usuario, ADR-0021). Query `messageIds`: entre 1 y
+        50 UUID separados por coma.
+      operationId: gatewayGetReportSnapshots
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: messageIds
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Ver chat.yaml → GET /servers/{serverId}/report-snapshots
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'chat.yaml#/components/schemas/ReportSnapshot'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/servers/{serverId}/invites:
     post:
       summary: '[proxy → community] Generar invitación'

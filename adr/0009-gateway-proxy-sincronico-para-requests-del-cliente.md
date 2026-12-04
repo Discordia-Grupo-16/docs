@@ -130,6 +130,12 @@ La consigna pide justificar cada comunicación sincrónica. Las 19 operaciones H
 | `PATCH /api/v1/servers/{serverId}/channels/{channelId}` | sí — `200` con el canal | `community.channel.updated` | `chat`, `metrics` |
 | `DELETE /api/v1/servers/{serverId}/channels/{channelId}` | sí — `204` | `community.channel.deleted` | `chat`, `metrics` |
 | `DELETE /api/v1/servers/{serverId}/roles/{roleId}` | sí — `204`; `403`, `404` y `409` | `community.member.permissions-changed` (si alguien tenía el rol), `community.role.deleted` | `chat`, `metrics` |
+| `GET /api/v1/servers/{serverId}/reports/mine` | sí — lectura | — | |
+| `POST /api/v1/servers/{serverId}/reports` | sí — `201`, `200` en el reintento; `403`, `404`, `409` y `422` | `community.report.created` | `chat`, `metrics` |
+| `GET /api/v1/servers/{serverId}/report-groups` | sí — lectura, `403` sin `MODERATE_MEMBERS` | — | |
+| `GET /api/v1/servers/{serverId}/report-summary` | sí — lectura, `403` sin `MODERATE_MEMBERS` | — | |
+| `POST /api/v1/servers/{serverId}/report-reviews` | sí — `204`; `403` y `422` | `community.report.reviewed` (si cambió algo) | `chat`, `metrics` |
+| `GET /api/v1/servers/{serverId}/report-snapshots` | sí — lectura en `chat`, `403` sin el bit en la proyección | — | |
 | `GET /api/v1/channels/{channelId}/messages` | sí — lectura del historial | — | |
 | `POST /api/v1/channels/{channelId}/voice-tokens` | sí — `200` con el token; `403`, `404` y `422` se deciden contra la proyección de `chat` | — | |
 | `GET /api/v1/channels/{channelId}/ws` | no aplica — transporte de larga duración, [ADR-0008](0008-proxy-websocket-como-excepcion-al-adr-0002.md) | `chat.message.sent` | `chat` (fan-out), `metrics` |
