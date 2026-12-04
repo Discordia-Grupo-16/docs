@@ -50,11 +50,11 @@ EQUIPO = {
 # Quién cumple cada papel en la demo. Cambiar el owner, el moderador o el blanco
 # de expulsar, banear y silenciar es tocar una de estas tres líneas (la clave
 # tiene que estar en EQUIPO).
-DUENO = "felipe"       # owner del servidor: lo crea y lo administra
+DUENO = "tomas"        # owner del servidor: lo crea y lo administra
 MODERADOR = "bruno"    # recibe el rol Moderador
 BLANCO = "franco"      # blanco de expulsar, banear y silenciar: queda solo con `everyone`
 
-NOMBRE_SERVIDOR = "Discordia Demo"
+NOMBRE_SERVIDOR = "Demo"
 DESCRIPCION_SERVIDOR = "Servidor de la demo final de Discordia."
 
 # El reporte pendiente que ven los moderadores en «Reportes» (SCRUM-66): un miembro
@@ -72,8 +72,8 @@ ROLES = [
     (
         "Administrador",
         ["MANAGE_ROLES", "MANAGE_CHANNELS", "MANAGE_SERVER", "MODERATE_MEMBERS",
-         "VIEW_AUDIT_LOG", "MENTION_EVERYONE"],
-        ["milton", "tomas"],
+         "VIEW_AUDIT_LOG", "MENTION_EVERYONE", "CREATE_INVITE"],
+        ["milton", "felipe"],
     ),
     (
         ROL_MODERADOR,
@@ -103,7 +103,7 @@ CANAL_DE_VOZ_POR_DEFECTO = "voz-general"
 # del usuario) y {rol_moderador}; los IDs reales salen de las secciones anteriores.
 # (canal, autor, texto, adjunto en assets/ o None)
 CONVERSACION = [
-    ("general", DUENO, "¡Bienvenidos a Discordia Demo! Este es el canal general.", None),
+    ("general", DUENO, "¡Bienvenidos al servidor Demo! Este es el canal general.", None),
     ("general", MODERADOR, "Hola a todos, soy moderador del servidor. Cualquier cosa me avisan.", None),
     ("general", "milton", "¡Buenas! ¿Ya probaron el canal de voz?", None),
     ("general", DUENO, "Sí, entren a Sala 1 cuando quieran. <@{u_milton}>, te toca mostrar los reportes y el registro de auditoría.", None),
@@ -113,7 +113,7 @@ CONVERSACION = [
     ("general", "luiyi", "Perdón por llegar tarde, ¿qué me perdí?", None),
     ("general", DUENO, "<@&{rol_moderador}> por favor tengan un ojo en el canal durante la demo.", None),
     ("general", DUENO, "@everyone la demo arranca en cinco minutos.", None),
-    ("anuncios", DUENO, "La demo final es el jueves. Revisen el guion antes de entrar.", None),
+    ("anuncios", DUENO, "La demo final es hoy. Revisen el guion antes de entrar.", None),
     ("moderadores", MODERADOR, "Acá coordinamos la moderación durante la demo.", None),
 ]
 CANALES_CON_MENSAJES = ("general", "anuncios", "moderadores")
@@ -450,7 +450,7 @@ def _detalle_servidor(demo: Demo) -> dict:
 
 
 def seccion_servidor(demo: Demo) -> None:
-    """Busca «Discordia Demo» en los servidores del dueño; si no está, lo crea."""
+    """Busca «Demo» en los servidores del dueño; si no está, lo crea."""
     servidores = demo.pedir(DUENO, "GET", "/api/v1/servers/").json()["data"]
     existente = next((s for s in servidores if s["name"] == NOMBRE_SERVIDOR), None)
     if existente:
