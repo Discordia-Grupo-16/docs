@@ -2,7 +2,7 @@
 
 Script que deja la plataforma desplegada con datos para mostrar todo sin armarlos en vivo (SCRUM-183). Habla solo con la **API pública, a través del gateway**: no toca ninguna base. Así los eventos entre servicios se publican igual que con un usuario real (si se insertara un miembro directo en la base de `community`, `chat` nunca se enteraría y ese usuario no podría escribir).
 
-> **Estado:** esta versión cubre usuarios, servidor, roles, categorías, canales, invitación, membresías, mensajes (con menciones y adjuntos) y el estado deseado de Franco y de los roles. El canal con permisos propios se suma en un paso siguiente. El seed no crea incidentes: los publica Tomás en vivo, y uno abierto desde el seed mostraría un aviso de degradación durante toda la demo.
+> **Estado:** esta versión cubre usuarios, servidor, roles, categorías, canales, invitación, membresías, mensajes (con menciones y adjuntos), el estado deseado de Franco y de los roles, y un reporte pendiente para la pantalla de Reportes. El seed no crea incidentes: los publica Tomás en vivo, y uno abierto desde el seed mostraría un aviso de degradación durante toda la demo.
 
 ## Qué deja
 
@@ -15,6 +15,7 @@ Script que deja la plataforma desplegada con datos para mostrar todo sin armarlo
 | Invitación | Un código sin vencimiento ni límite de usos, impreso al final |
 | Mensajes | Una conversación en `#general` (10 mensajes, con una mención a un usuario, una al rol Moderador y un `@everyone`, y dos adjuntos: `assets/logo.png` y `assets/reglas.pdf`), una en `#anuncios` y una en `#moderadores`. Se escriben por WebSocket, como lo haría la app |
 | Estado deseado | Franco termina como miembro, sin baneo y sin silencio, aunque alguien lo haya expulsado, baneado o silenciado entre corridas. Los roles también: permisos de los tres roles y de `everyone`, quién tiene cuál y el orden Administrador > Moderador > Colaborador. Todo lo que corrige queda como `corregido` |
+| Reporte de ejemplo | Luiyi reporta a Franco («Manda links de spam en #general durante la demo»), para que los moderadores tengan uno pendiente en **Reportes**. Si en la demo se marca como revisado, la corrida siguiente crea otro. Necesita Reportar (SCRUM-66) desplegado: si no, queda `salteado` |
 
 Todo servidor nuevo trae de fábrica un canal `general`, un canal de voz `voz-general` y un rol por defecto `everyone`. El seed **no borra nada** y los reusa: mueve `general` a la categoría General, renombra `voz-general` a `Sala 1` y deja `everyone` como rol por defecto.
 

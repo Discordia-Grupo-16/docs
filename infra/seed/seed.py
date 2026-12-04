@@ -3,9 +3,9 @@
 
 Deja la plataforma con datos para mostrar todo sin armarlos en vivo. Habla solo
 con la API pública, a través del gateway: nada contra las bases, para que los
-eventos entre servicios se publiquen igual que con un usuario real (S2).
+eventos entre servicios se publiquen igual que con un usuario real.
 
-Es idempotente por nombre (S3): cada recurso se busca antes de crearlo, así que
+Es idempotente por nombre: cada recurso se busca antes de crearlo, así que
 se puede correr las veces que haga falta sin duplicar nada.
 
 Las contraseñas salen solo de variables de entorno, nunca de argumentos:
@@ -57,9 +57,15 @@ BLANCO = "franco"      # blanco de expulsar, banear y silenciar: queda solo con 
 NOMBRE_SERVIDOR = "Discordia Demo"
 DESCRIPCION_SERVIDOR = "Servidor de la demo final de Discordia."
 
+# El reporte pendiente que ven los moderadores en «Reportes» (SCRUM-66): un miembro
+# reporta al blanco. Si en la demo alguien lo marca como revisado, la corrida
+# siguiente crea otro, así siempre hay uno pendiente.
+REPORTANTE = "luiyi"
+MOTIVO_REPORTE = "Manda links de spam en #general durante la demo."
+
 # Nombres tal como los expone el contrato de community (permissions.BY_NAME).
-# Los roles van de arriba hacia abajo, y es el orden que el seed deja y mantiene
-# (S5). Se suman a `everyone`, el rol por defecto que community crea con cada
+# Los roles van de arriba hacia abajo, y es el orden que el seed deja y mantiene.
+# Se suman a `everyone`, el rol por defecto que community crea con cada
 # servidor, así que solo llevan lo que `everyone` no tiene.
 ROL_MODERADOR = "Moderador"
 ROLES = [
@@ -100,7 +106,7 @@ CONVERSACION = [
     ("general", DUENO, "¡Bienvenidos a Discordia Demo! Este es el canal general.", None),
     ("general", MODERADOR, "Hola a todos, soy moderador del servidor. Cualquier cosa me avisan.", None),
     ("general", "milton", "¡Buenas! ¿Ya probaron el canal de voz?", None),
-    ("general", DUENO, "Sí, entren a Sala 1 cuando quieran. <@{u_milton}>, te toca mostrar los permisos por canal.", None),
+    ("general", DUENO, "Sí, entren a Sala 1 cuando quieran. <@{u_milton}>, te toca mostrar los reportes y el registro de auditoría.", None),
     ("general", "franco", "Les dejo el logo del proyecto.", "logo.png"),
     ("general", "tomas", "Genial. Yo me ocupo de mostrar el estado de la plataforma.", None),
     ("general", "franco", "Y las reglas del servidor, para que las tengan a mano.", "reglas.pdf"),
@@ -108,7 +114,7 @@ CONVERSACION = [
     ("general", DUENO, "<@&{rol_moderador}> por favor tengan un ojo en el canal durante la demo.", None),
     ("general", DUENO, "@everyone la demo arranca en cinco minutos.", None),
     ("anuncios", DUENO, "La demo final es el jueves. Revisen el guion antes de entrar.", None),
-    ("moderadores", MODERADOR, "Este canal es solo para moderación.", None),
+    ("moderadores", MODERADOR, "Acá coordinamos la moderación durante la demo.", None),
 ]
 CANALES_CON_MENSAJES = ("general", "anuncios", "moderadores")
 CARPETA_ASSETS = Path(__file__).parent / "assets"
@@ -124,7 +130,7 @@ ESPERA_MAXIMA_429 = 120  # segundos; un Retry-After más largo se trata como err
 
 
 class Salteo(Exception):
-    """Una sección no se puede hacer ahora; el seed sigue con las demás (S7)."""
+    """Una sección no se puede hacer ahora; el seed sigue con las demás."""
 
 
 class NoDesplegado(Salteo):
@@ -146,7 +152,7 @@ SALTEADO = "salteado"
 class Registro:
     """Cuenta, por sección, lo que se creó, lo que ya estaba, lo que se corrigió y lo salteado.
 
-    `corregido` es el estado deseado (S5): algo existía pero estaba movido y el seed
+    `corregido` es el estado deseado: algo existía pero estaba movido y el seed
     lo devolvió a su lugar (un baneo levantado, por ejemplo). Los pasos siguientes
     suman secciones llamando a estos métodos; la tabla final sale sola.
     """
@@ -201,7 +207,7 @@ class Registro:
 
 
 def _ruta_ausente(respuesta: httpx.Response) -> bool:
-    """Distingue "esta ruta no está desplegada" de "este recurso no existe" (S7).
+    """Distingue "esta ruta no está desplegada" de "este recurso no existe".
 
     Un 404 de recurso lo escribe la aplicación con un detalle propio ("Servidor no
     encontrado"). Cuando falta la ruta, en cambio, contesta el framework o el
@@ -239,8 +245,8 @@ class Cliente:
     """Un cliente chico sobre httpx con las reglas del seed.
 
     - `Authorization: Bearer` por usuario: el token se pasa en cada pedido.
-    - Reintento solo ante 429 (respetando Retry-After) y errores de red (S8).
-    - `NoDesplegado` si la ruta no existe (S7); `ErrorApi` ante cualquier otro error.
+    - Reintento solo ante 429 (respetando Retry-After) y errores de red.
+    - `NoDesplegado` si la ruta no existe; `ErrorApi` ante cualquier otro error.
     """
 
     def __init__(self, base_url: str) -> None:
@@ -366,6 +372,7 @@ SEC_MEMBRESIAS = "Invitación y membresías"
 SEC_MENSAJES = "Mensajes"
 SEC_ESTADO = "Estado deseado"
 SEC_ESTADO_ROLES = "Estado deseado: roles"
+SEC_REPORTE = "Reporte de ejemplo"
 
 
 def _email(clave: str) -> str:
@@ -702,7 +709,7 @@ async def _enviar_conversacion(base_url: str, tickets: dict[str, str], mensajes:
 
 
 def seccion_mensajes(demo: Demo) -> None:
-    """Escribe la conversación por el WebSocket, solo en los canales sin mensajes (S4).
+    """Escribe la conversación por el WebSocket, solo en los canales sin mensajes.
 
     #general depende de los adjuntos (SCRUM-48): si `/files/upload` no está desplegada
     no se escribe y queda vacío, así la primera corrida con SCRUM-48 lo escribe completo.
@@ -771,7 +778,7 @@ def seccion_mensajes(demo: Demo) -> None:
         demo.registro.creado(SEC_MENSAJES, f"#{canal}: {cantidad} mensajes{nota}")
 
 
-# --- Estado deseado del blanco de la demo (S5) --------------------------------
+# --- Estado deseado del blanco de la demo --------------------------------
 
 
 def _silencio_vigente(miembro: dict) -> bool:
@@ -785,7 +792,7 @@ def _silencio_vigente(miembro: dict) -> bool:
 
 
 def seccion_estado_deseado(demo: Demo) -> None:
-    """Deja al blanco como miembro, sin baneo ni silencio (S5). Informa qué corrigió.
+    """Deja al blanco como miembro, sin baneo ni silencio. Informa qué corrigió.
 
     La demo lo expulsa, banea y silencia en vivo; correr el seed lo devuelve a su lugar.
     Va al final de todo, y obra el dueño: no depende de la jerarquía del moderador.
@@ -833,7 +840,7 @@ def _orden_deseado(actuales: list[dict], ids_nuestros: dict[str, str]) -> list[s
 
 
 def seccion_estado_roles(demo: Demo) -> None:
-    """Deja los roles como los pide el guion (S5): permisos, asignaciones y orden.
+    """Deja los roles como los pide el guion: permisos, asignaciones y orden.
 
     Lo corrige el dueño, que no depende de la jerarquía. Todo lo que arregla queda
     como «corregido». El orden usa PUT /roles/order (SCRUM-65): si no está
@@ -899,6 +906,45 @@ def seccion_estado_roles(demo: Demo) -> None:
         demo.registro.corregido(SEC_ESTADO_ROLES, "orden Administrador > Moderador > Colaborador")
 
 
+def seccion_reporte(demo: Demo) -> None:
+    """Deja un reporte pendiente de REPORTANTE sobre BLANCO, para la pantalla de Reportes.
+
+    Va después de «Estado deseado», que deja al blanco como miembro: no se puede
+    reportar a alguien que ya no está en el servidor. Si REPORTANTE ya tiene uno
+    pendiente sobre él, no hace nada; si no (el anterior se revisó en la demo), crea
+    otro. Sin Reportar (SCRUM-66) desplegado, la sección queda salteada.
+    """
+    servidor = demo.requerir(demo.servidor_id, SEC_SERVIDOR)
+    blanco = demo.usuarios[BLANCO]
+    base = f"/api/v1/servers/{servidor}/reports"
+    try:
+        pendiente = demo.pedir(
+            REPORTANTE,
+            "GET",
+            f"{base}/mine",
+            params={"targetType": "user", "targetId": blanco},
+        ).json()["data"]["pending"]
+    except NoDesplegado as exc:
+        raise Salteo("Reportar (SCRUM-66) no desplegado") from exc
+    if pendiente:
+        demo.registro.ya_estaba(SEC_REPORTE, f"{REPORTANTE} reportó a {BLANCO}")
+        return
+    # Un id nuevo por reporte: el mismo id devolvería el reporte anterior, aunque ya
+    # esté revisado.
+    demo.pedir(
+        REPORTANTE,
+        "POST",
+        base,
+        json={
+            "targetType": "user",
+            "targetId": blanco,
+            "reason": MOTIVO_REPORTE,
+            "clientReportId": str(uuid.uuid4()),
+        },
+    )
+    demo.registro.creado(SEC_REPORTE, f"{REPORTANTE} reportó a {BLANCO}")
+
+
 # Orden de ejecución. Los pasos 2 y 3 agregan sus secciones al final, o donde
 # corresponda, sin tocar el resto del programa.
 SECCIONES = [
@@ -909,8 +955,10 @@ SECCIONES = [
     (SEC_MEMBRESIAS, seccion_membresias),
     (SEC_MENSAJES, seccion_mensajes),
     (SEC_ESTADO_ROLES, seccion_estado_roles),
-    # Siempre la última: «antes de terminar» deja todo como estaba (S5).
+    # Al final: «antes de terminar» deja todo como estaba.
     (SEC_ESTADO, seccion_estado_deseado),
+    # Después del estado deseado, que deja al blanco como miembro.
+    (SEC_REPORTE, seccion_reporte),
 ]
 
 
