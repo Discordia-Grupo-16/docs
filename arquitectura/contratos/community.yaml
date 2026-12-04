@@ -17,7 +17,8 @@ info:
     Del CP2 cubre también Moderación: Expulsar miembro (SCRUM-68), Banear
     miembro (SCRUM-69) y Revocar baneo (SCRUM-70). Del Sprint 4 suma
     Silenciar temporalmente a un miembro (SCRUM-71), la única acción de
-    moderación que no termina la membresía.
+    moderación que no termina la membresía, y Reportar mensaje o usuario
+    (ADR-0021): los reportes viven acá y la copia del mensaje, en `chat`.
 
     Del CP2 cubre también Organización de canales: Organizar canales en
     categorías (SCRUM-39) —crear, renombrar, eliminar y reordenar categorías,
@@ -914,6 +915,324 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/reports/mine:
+    get:
+      summary: Saber si ya tengo un reporte pendiente sobre un mensaje o un usuario
+      description: >
+        "Reportar mensaje o usuario". El cliente lo pregunta al tocar
+        "Reportar": si quien pregunta ya tiene un reporte pendiente sobre eso,
+        le dice que ya lo reportó y no abre el formulario (CA2). Si esta
+        pregunta falla, el cliente abre el formulario igual: el `POST` vuelve
+        a chequear con el índice único y responde `409`.
+
+        Pide ser miembro del servidor, sin ningún bit: cualquier miembro puede
+        reportar. Solo mira los reportes **propios**: no dice si otros
+        reportaron lo mismo.
+      operationId: getMyPendingReport
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: targetType
+          required: true
+          schema:
+            $ref: '#/components/schemas/ReportTargetType'
+        - in: query
+          name: targetId
+          required: true
+          description: El id del mensaje o del usuario.
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Si hay o no un pendiente propio sobre eso.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/MyPendingReport'
+        '403':
+          description: Quien pregunta no es miembro del servidor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Falta `targetType` o `targetId`, o alguno es inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/reports:
+    post:
+      summary: Reportar un mensaje o un usuario
+      description: >
+        "Reportar mensaje o usuario" (CA1). Crea un reporte pendiente para los
+        moderadores del servidor: quienes tienen `MODERATE_MEMBERS`, más los
+        que tienen `ADMINISTRATOR` y el owner (ADR-0011). Pide ser miembro, sin
+        ningún bit. Un miembro silenciado (SCRUM-71) puede reportar: el
+        silencio corta los mensajes y la voz, no los reportes.
+
+        Los chequeos van en este orden, para no revelar si algo existe a quien
+        no lo puede ver: servidor (`404`), membresía (`403`), servidor
+        suspendido (`403`); en un mensaje, que el canal sea de ese servidor
+        (`404`) y que quien reporta tenga `VIEW_CHANNEL` (`403`); en un
+        usuario, que no sea uno mismo (`422`) y que sea miembro (`404`); y por
+        último el motivo (`422`).
+
+        **El mensaje no se valida acá.** Los mensajes son de `chat` y los
+        servicios no se llaman entre sí (ADR-0004): `community` guarda el id
+        del mensaje y el del canal, y `chat` guarda una copia del mensaje al
+        consumir `community.report.created` (ADR-0021). Si el mensaje no
+        existe, es de otro canal o lo escribió quien reporta, el reporte se
+        acepta igual y los moderadores ven "Mensaje no encontrado". Por la
+        interfaz ninguno de esos casos es posible.
+
+        **Duplicado e idempotencia.** Quien reporta no puede tener dos
+        reportes pendientes sobre lo mismo en el mismo servidor: el segundo
+        responde `409` (CA2), también cuando los dos llegan a la vez desde dos
+        pestañas. El cliente genera `clientReportId` una vez por formulario y
+        lo reusa en cada reintento: un reintento con el mismo id responde
+        `200` con el reporte que ya existe, aunque ya se haya revisado, y no
+        crea otro. El gateway no reintenta (ADR-0009).
+
+        Publica `community.report.created` después del commit y solo con el
+        `201`. El evento no lleva el motivo.
+      operationId: createReport
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateReportRequest'
+      responses:
+        '201':
+          description: Reporte creado.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '200':
+          description: >
+            Reintento del mismo envío: ya existía un reporte de quien reporta
+            con ese `clientReportId`. Devuelve ese reporte y no publica nada.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/Report'
+        '403':
+          description: >
+            Quien reporta no es miembro del servidor, el servidor está
+            suspendido, o, en un mensaje, no tiene `VIEW_CHANNEL`
+            ("No tenés acceso a ese canal").
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: >
+            Servidor inexistente; en un mensaje, el canal no es de ese servidor
+            ("Ese mensaje ya no existe"); en un usuario, ya no es miembro
+            ("Ese usuario ya no es miembro del servidor").
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: >
+            Quien reporta ya tiene un reporte pendiente sobre eso: "Ya tenés un
+            reporte pendiente sobre este mensaje" o "sobre este usuario" (CA2).
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            Cuerpo inválido: falta un campo, `channelId` falta en un mensaje o
+            viene en un usuario, se reporta a uno mismo, o el motivo queda
+            vacío o pasa de 500 caracteres sin los espacios de los bordes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/report-groups:
+    get:
+      summary: Listar los reportes pendientes del servidor, agrupados
+      description: >
+        "Reportar mensaje o usuario": la vista de pendientes de los
+        moderadores. Pide `MODERATE_MEMBERS` (ADR-0011): quién reportó qué es
+        información de moderación. Con el servidor suspendido se puede leer.
+
+        Agrupa los reportes pendientes por lo reportado (`targetType` +
+        `targetId`). Los grupos van del que tiene el reporte más reciente al
+        más viejo, con desempate por la clave, y se paginan por cursor
+        (`procesos/convenciones.md`): `meta.nextCursor` es `null` en la última
+        página. Cada grupo trae **todos** sus reportes pendientes, del más
+        nuevo al más viejo.
+
+        No trae nombres ni avatares, que son de `identity`, ni el contenido
+        del mensaje, que es de `chat`: el cliente lo pide con
+        `GET /servers/{serverId}/report-snapshots` (ver chat.yaml).
+      operationId: listReportGroups
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: before
+          required: false
+          description: >
+            El `meta.nextCursor` de la página anterior. Opaco: el cliente no lo
+            interpreta. Sin él, la primera página.
+          schema:
+            type: string
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Una página de grupos pendientes. Vacía si no hay ninguno.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReportGroupPage'
+        '403':
+          description: >
+            Quien pregunta no tiene `MODERATE_MEMBERS` o no es miembro: "No
+            tenés permiso para ver los reportes".
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: "`before` no es un cursor válido, o `limit` está fuera de rango."
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/report-summary:
+    get:
+      summary: Contar los grupos de reportes pendientes del servidor
+      description: >
+        "Reportar mensaje o usuario": el contador de pendientes que ven los
+        moderadores. Cuenta grupos, no reportes: cinco reportes sobre el mismo
+        mensaje suman uno. Se calcula en cada pedido, no se guarda. Pide
+        `MODERATE_MEMBERS`, igual que la lista.
+      operationId: getReportSummary
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: La cantidad de grupos pendientes.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ReportSummary'
+        '403':
+          description: >
+            Quien pregunta no tiene `MODERATE_MEMBERS` o no es miembro: "No
+            tenés permiso para ver los reportes".
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/report-reviews:
+    post:
+      summary: Marcar como revisado un grupo de reportes
+      description: >
+        "Reportar mensaje o usuario": la única acción de cierre. Pasa a
+        revisados los reportes pendientes del grupo creados hasta `upTo`
+        inclusive, en un solo `UPDATE`. El cliente manda en `upTo` la fecha
+        del reporte más reciente que el moderador tenía en la tarjeta: un
+        reporte que llega después queda pendiente y el grupo vuelve a
+        aparecer. Una vez revisado, quien reportó puede volver a reportar lo
+        mismo.
+
+        Pide `MODERATE_MEMBERS`. Con el servidor suspendido responde `403`:
+        mientras dure, nadie revisa. Es idempotente: si no había nada que
+        revisar (otro moderador lo revisó antes) responde `204` igual y no
+        publica nada. Si cambió algo, publica `community.report.reviewed`
+        después del commit.
+      operationId: reviewReportGroup
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReportReviewRequest'
+      responses:
+        '204':
+          description: El grupo quedó revisado hasta `upTo`, o ya lo estaba.
+        '403':
+          description: >
+            Quien revisa no tiene `MODERATE_MEMBERS` o no es miembro, o el
+            servidor está suspendido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Cuerpo inválido.
           content:
             application/problem+json:
               schema:
@@ -2693,6 +3012,175 @@ components:
           description: >
             Hoy sale sin zona horaria (sin `Z`), así que no cumple `date-time` ni
             `procesos/convenciones.md`: es la deuda conocida de las fechas de `community`.
+
+    ReportTargetType:
+      description: Qué se reporta.
+      type: string
+      enum: [message, user]
+
+    CreateReportRequest:
+      type: object
+      required: [targetType, targetId, reason, clientReportId]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        targetId:
+          description: El id del mensaje o del usuario reportado.
+          type: string
+          format: uuid
+        channelId:
+          description: >
+            El canal del mensaje. Obligatorio en un mensaje; ausente o `null`
+            en un usuario.
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          description: >
+            Por qué se reporta. Se guardan sin los espacios de los bordes, y
+            así tienen que quedar entre 1 y 500 caracteres, contados en puntos
+            de código (un emoji cuenta uno).
+          type: string
+          maxLength: 2000
+        clientReportId:
+          description: >
+            UUID v4 que genera el cliente una vez por formulario y reusa en
+            cada reintento. Un reintento con el mismo id no crea otro reporte.
+          type: string
+          format: uuid
+
+    Report:
+      description: Un reporte, tal como lo ve quien lo creó.
+      type: object
+      required: [id, serverId, targetType, targetId, channelId, reason, status, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        serverId:
+          type: string
+          format: uuid
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        targetId:
+          type: string
+          format: uuid
+        channelId:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+        status:
+          type: string
+          enum: [pending, reviewed]
+        createdAt:
+          description: En UTC con `Z`.
+          type: string
+          format: date-time
+
+    MyPendingReport:
+      type: object
+      required: [pending]
+      properties:
+        pending:
+          description: Quien pregunta tiene un reporte pendiente sobre eso.
+          type: boolean
+
+    ReportEntry:
+      description: >
+        Un reporte dentro de un grupo. Sin nombres: el cliente resuelve
+        `reporterId` con `GET /users?ids=` (ver identity.yaml).
+      type: object
+      required: [id, reporterId, reason, createdAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        reporterId:
+          type: string
+          format: uuid
+        reason:
+          type: string
+        createdAt:
+          description: En UTC con `Z`.
+          type: string
+          format: date-time
+
+    ReportGroup:
+      description: >
+        Los reportes pendientes sobre un mismo mensaje o usuario. En un
+        mensaje, el autor y el contenido no vienen acá: están en la copia que
+        guarda `chat` (ver `ReportSnapshot` en chat.yaml), una por reporte.
+      type: object
+      required: [targetType, targetId, channelId, count, lastReportedAt, reports]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        targetId:
+          type: string
+          format: uuid
+        channelId:
+          description: El canal del mensaje; `null` en un usuario.
+          type: string
+          format: uuid
+          nullable: true
+        count:
+          description: Cantidad de reportes pendientes del grupo.
+          type: integer
+          minimum: 1
+        lastReportedAt:
+          description: >
+            La fecha del reporte pendiente más reciente, en UTC con `Z`. Es el
+            `upTo` que manda el cliente al revisar el grupo.
+          type: string
+          format: date-time
+        reports:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportEntry'
+
+    ReportGroupPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/ReportGroup'
+        meta:
+          type: object
+          required: [nextCursor]
+          properties:
+            nextCursor:
+              description: El `before` de la página siguiente; `null` en la última.
+              type: string
+              nullable: true
+
+    ReportSummary:
+      type: object
+      required: [pendingGroups]
+      properties:
+        pendingGroups:
+          description: Cantidad de grupos con al menos un reporte pendiente.
+          type: integer
+          minimum: 0
+
+    ReportReviewRequest:
+      type: object
+      required: [targetType, targetId, upTo]
+      properties:
+        targetType:
+          $ref: '#/components/schemas/ReportTargetType'
+        targetId:
+          type: string
+          format: uuid
+        upTo:
+          description: >
+            Se revisan los reportes pendientes del grupo creados hasta este
+            instante inclusive: el `lastReportedAt` de la tarjeta.
+          type: string
+          format: date-time
 
     ErrorResponse:
       type: object
