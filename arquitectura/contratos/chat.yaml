@@ -2214,8 +2214,9 @@ components:
       description: >
         El mensaje reportado tal como lo tenía `chat` cuando procesó el
         reporte. `invalid`: el mensaje no existía, era de otro canal o lo
-        había escrito quien reporta; no lleva autor, contenido ni fechas.
-      required: [reportId, messageId, channelId, status, authorId, content, createdAt, editedAt, deletedAt]
+        había escrito quien reporta; no lleva autor, contenido, adjuntos ni
+        fechas.
+      required: [reportId, messageId, channelId, status, authorId, content, attachments, createdAt, editedAt, deletedAt]
       properties:
         reportId:
           type: string
@@ -2237,6 +2238,15 @@ components:
         content:
           type: string
           nullable: true
+        attachments:
+          type: array
+          items:
+            $ref: '#/components/schemas/Attachment'
+          description: >
+            Las referencias a los adjuntos del mensaje (SCRUM-48): la URL de
+            Cloudinary, el nombre y el tipo. Los archivos no se copian. Un
+            mensaje puede ser solo un adjunto, sin texto. Vacía si no tenía
+            adjuntos o si la copia es `invalid`.
         createdAt:
           type: string
           format: date-time
