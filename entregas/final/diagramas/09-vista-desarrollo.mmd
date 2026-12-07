@@ -1,0 +1,57 @@
+flowchart LR
+    subgraph repos["Repositorios (organización Discordia-Grupo-16)"]
+        direction TB
+        gw["<b>api-gateway</b><br/>Go"]:::go
+        idn["<b>identity</b><br/>Python · FastAPI"]:::py
+        com["<b>community</b><br/>Python · FastAPI"]:::py
+        chat["<b>chat-and-real-time</b><br/>Go"]:::go
+        pub["<b>pubsub</b><br/>cliente del bus<br/>Go y Python"]:::lib
+        web["<b>web-app</b> (monorepo npm)<br/>apps: web · backoffice · mobile<br/>packages: api · core · ui"]:::ts
+        docs["<b>docs</b><br/>ADRs · contratos OpenAPI<br/>arquitectura · entregas"]:::doc
+    end
+
+    pub -. "librería" .-> gw
+    pub -. "librería" .-> idn
+    pub -. "librería" .-> com
+    pub -. "librería" .-> chat
+
+    pr["Pull request a <b>develop</b><br/>una historia = un PR<br/>con review de otra persona"]:::paso
+
+    subgraph ci["discordia-ci · workflows reutilizables (@v1)"]
+        direction TB
+        cig["go-service<br/>lint · tests · cobertura ≥ 70%<br/>govulncheck · gosec · gitleaks"]:::ci
+        cip["python-service<br/>ruff · tests · cobertura ≥ 70%<br/>gitleaks"]:::ci
+        cin["node-app<br/>eslint · build · tests<br/>gitleaks"]:::ci
+    end
+
+    tag["Tag de versión<br/>(release candidate o v1.0.0)"]:::paso
+
+    subgraph cd["Despliegue"]
+        direction TB
+        d1["Backend: build de la imagen,<br/>push a ECR (OIDC) y<br/>nuevo despliegue en ECS"]:::cd
+        d2["Web y backoffice:<br/>Vercel"]:::cd
+        d3["App móvil:<br/>APK con EAS Build,<br/>adjunta al release de GitHub"]:::cd
+    end
+
+    gw & chat --> pr
+    idn & com --> pr
+    web --> pr
+    pr --> cig
+    pr --> cip
+    pr --> cin
+    cig & cip & cin --> tag
+    tag --> d1
+    tag --> d2
+    tag --> d3
+
+    classDef go fill:#cffafe,stroke:#0e7490,color:#164e63,stroke-width:2px
+    classDef py fill:#fef9c3,stroke:#a16207,color:#713f12,stroke-width:2px
+    classDef ts fill:#dbeafe,stroke:#1d4ed8,color:#1e3a8a,stroke-width:2px
+    classDef lib fill:#E3E7F8,stroke:#7289DA,color:#23272A,stroke-width:2px
+    classDef doc fill:#f1f5f9,stroke:#475569,color:#1e293b,stroke-width:2px
+    classDef paso fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:2px
+    classDef ci fill:#f0fdf4,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef cd fill:#fef3c7,stroke:#b45309,color:#78350f,stroke-width:2px
+    style repos fill:#f8fafc,stroke:#cbd5e1
+    style ci fill:#f0fdf4,stroke:#86efac
+    style cd fill:#fffbeb,stroke:#fcd34d

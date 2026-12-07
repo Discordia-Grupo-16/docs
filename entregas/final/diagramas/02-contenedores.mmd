@@ -1,0 +1,48 @@
+flowchart TB
+    clientes["<b>Clientes</b><br/>Web app (React + Vite) · Backoffice (React + Vite)<br/>App móvil (React Native + Expo)"]:::cliente
+
+    subgraph aws["AWS · ECS Fargate"]
+        gw["<b>API Gateway</b> · Go<br/>JWT · lista de tokens revocados · rate limit<br/>circuit breaker · proxy HTTP y WebSocket"]:::gateway
+
+        subgraph dominio["Servicios de dominio"]
+            direction LR
+            idn["<b>identity</b><br/>Python + FastAPI<br/>cuentas, sesiones, 2FA,<br/>perfil y suspensión"]:::servicio
+            com["<b>community</b><br/>Python + FastAPI<br/>servidores, canales, roles,<br/>permisos y moderación"]:::servicio
+            chat["<b>chat-and-real-time</b><br/>Go · varias instancias<br/>mensajes, WebSocket y voz"]:::servicio
+        end
+
+        pgi[("PostgreSQL<br/>identity")]:::datos
+        pgc[("PostgreSQL<br/>community")]:::datos
+        mongo[("MongoDB<br/>chat")]:::datos
+        redis[("Redis<br/>revocados, tickets y 2FA")]:::datos
+        mq{{"<b>RabbitMQ</b> · bus de eventos"}}:::bus
+    end
+
+    ext["<b>Servicios externos</b><br/>LiveKit Cloud (audio y video) · Brevo (emails)<br/>Google Identity (login) · Cloudinary (imágenes)"]:::externo
+
+    clientes -->|"HTTPS y WSS"| gw
+    gw -->|"HTTP"| idn
+    gw -->|"HTTP"| com
+    gw -->|"HTTP y WebSocket"| chat
+    gw -.->|"lee revocados y canjea tickets"| redis
+
+    idn --> pgi
+    idn --> redis
+    com --> pgc
+    chat --> mongo
+
+    idn -->|"publica"| mq
+    com -->|"publica"| mq
+    chat <-->|"publica y consume"| mq
+
+    dominio -.-> ext
+    clientes -. "audio y video directo (WebRTC)" .-> ext
+
+    classDef cliente fill:#E3E5E8,stroke:#4F545C,color:#23272A,stroke-width:2px
+    classDef gateway fill:#fef3c7,stroke:#b45309,color:#78350f,stroke-width:2.5px
+    classDef servicio fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef datos fill:#f1f5f9,stroke:#475569,color:#1e293b,stroke-width:1.5px
+    classDef bus fill:#E3E7F8,stroke:#7289DA,color:#23272A,stroke-width:2.5px
+    classDef externo fill:#fff1f2,stroke:#be123c,color:#881337,stroke-dasharray:5 4,stroke-width:1.5px
+    style aws fill:#fffbeb,stroke:#fcd34d
+    style dominio fill:#f0fdf4,stroke:#86efac
