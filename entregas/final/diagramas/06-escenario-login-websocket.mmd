@@ -1,0 +1,30 @@
+sequenceDiagram
+    autonumber
+    participant C as Cliente<br/>(web o móvil)
+    participant G as API Gateway
+    participant I as identity
+    participant R as Redis
+    participant H as chat
+
+    C->>G: POST /sessions (email y contraseña)
+    G->>I: proxy, con límite de 5 por minuto
+    Note over I,R: verifica la contraseña. Como tiene 2FA,<br/>no abre sesión todavía
+    I->>R: guarda el mfaToken (vence en 5 minutos)
+    I-->>C: mfaRequired y mfaToken
+
+    C->>G: POST /sessions/mfa (mfaToken y código de 6 dígitos)
+    G->>I: proxy
+    I->>R: canjea el mfaToken y registra el paso TOTP (anti-replay)
+    I-->>C: access token (JWT) y refresh token
+
+    Note over C,G: el navegador no puede mandar Authorization<br/>en el handshake de un WebSocket
+    C->>G: POST /ws-ticket con el JWT
+    G->>R: ¿el jti está revocado?
+    G->>R: guarda el ticket (vence en 30 segundos)
+    G-->>C: ticket de un solo uso
+
+    C->>G: GET /ws?ticket=...
+    G->>R: canjea el ticket (se borra) y revalida el jti
+    G->>H: proxy del WebSocket con X-User-Id
+    Note over G,H: suscribe la conexión a los servidores del usuario
+    H-->>C: conexión abierta

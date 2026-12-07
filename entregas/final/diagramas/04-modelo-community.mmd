@@ -1,0 +1,54 @@
+erDiagram
+    SERVIDOR ||--o{ CATEGORIA : tiene
+    SERVIDOR ||--o{ CANAL : tiene
+    CATEGORIA |o--o{ CANAL : agrupa
+    SERVIDOR ||--o{ ROL : define
+    SERVIDOR ||--o{ MIEMBRO : tiene
+    MIEMBRO ||--o{ ROL_ASIGNADO : recibe
+    ROL ||--o{ ROL_ASIGNADO : se_asigna
+    SERVIDOR ||--o{ BANEO : registra
+    SERVIDOR ||--o{ INVITACION : emite
+    SERVIDOR ||--o{ SILENCIO : aplica
+    SERVIDOR ||--o{ TRANSFERENCIA_DE_PROPIEDAD : tiene
+
+    SERVIDOR {
+        uuid id PK
+        string nombre
+        uuid owner_id "usuario de identity, sin FK"
+    }
+    CANAL {
+        uuid id PK
+        string tipo "texto o voz"
+        int posicion
+    }
+    ROL {
+        uuid id PK
+        int permisos "bitmask"
+        int posicion "jerarquia"
+        bool por_defecto
+    }
+    MIEMBRO {
+        uuid id PK
+        uuid user_id "usuario de identity, sin FK"
+    }
+    INVITACION {
+        string codigo
+        datetime vence
+    }
+    ROL_ASIGNADO {
+        uuid miembro_id FK
+        uuid rol_id FK
+    }
+    BANEO {
+        uuid user_id
+        text motivo
+    }
+    SILENCIO {
+        uuid user_id
+        datetime hasta
+    }
+    TRANSFERENCIA_DE_PROPIEDAD {
+        uuid desde
+        uuid hacia
+        string estado
+    }

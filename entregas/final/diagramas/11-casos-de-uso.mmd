@@ -1,0 +1,36 @@
+flowchart LR
+    persona(["<b>Persona usuaria</b>"]):::actor
+    mod(["<b>Dueña o moderadora<br/>de un servidor</b>"]):::actor
+    staff(["<b>Staff de<br/>la plataforma</b>"]):::actor
+
+    subgraph app["Web y app móvil"]
+        direction LR
+        u1["<b>Cuenta y perfil</b><br/>registro · login · recupero<br/>2FA · login con Google<br/>perfil · estado de actividad"]:::uc
+        u2["<b>Servidores y canales</b><br/>crear · invitar y unirse · abandonar<br/>categorías y canales"]:::uc
+        u3["<b>Mensajería</b><br/>enviar · editar · borrar · reacciones<br/>menciones · adjuntos · búsqueda<br/>historial y reconexión"]:::uc
+        u4["<b>Voz</b><br/>unirse y salir · silenciarse<br/>quién habla · participantes<br/>video en la llamada"]:::uc
+        u5["<b>Avisos</b><br/>no leídos · silenciar canales<br/>preferencias de notificación"]:::uc
+    end
+
+    subgraph gestion["Gestión del servidor"]
+        direction LR
+        m1["<b>Roles y permisos</b><br/>crear · editar · asignar · eliminar<br/>jerarquía · permisos por canal"]:::uc
+        m2["<b>Moderación</b><br/>expulsar · banear · silenciar<br/>filtro de palabras · auditoría<br/>transferir la propiedad"]:::uc
+    end
+
+    subgraph bo["Backoffice"]
+        direction LR
+        s1["<b>Administración</b><br/>listar usuarios y servidores<br/>suspender y reactivar<br/>eliminar servidores"]:::uc
+        s2["<b>Estado de la plataforma</b><br/>salud de los servicios<br/>incidentes"]:::uc
+    end
+
+
+    persona --> app
+    mod --> gestion
+    staff --> bo
+
+    classDef actor fill:#E3E5E8,stroke:#4F545C,color:#23272A,stroke-width:2px
+    classDef uc fill:#ffffff,stroke:#5B6EAE,color:#23272A,stroke-width:1.5px
+    style app fill:#EEF0FB,stroke:#A9B4E3
+    style gestion fill:#f0fdf4,stroke:#86efac
+    style bo fill:#fff7ed,stroke:#fdba74

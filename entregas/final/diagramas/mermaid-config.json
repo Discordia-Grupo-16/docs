@@ -1,0 +1,40 @@
+{
+  "theme": "base",
+  "themeVariables": {
+    "fontFamily": "Segoe UI, Helvetica, Arial, sans-serif",
+    "fontSize": "15px",
+    "primaryColor": "#EEF0FB",
+    "primaryBorderColor": "#5B6EAE",
+    "primaryTextColor": "#23272A",
+    "lineColor": "#475569",
+    "secondaryColor": "#f1f5f9",
+    "tertiaryColor": "#ffffff",
+    "noteBkgColor": "#F2F3F5",
+    "noteBorderColor": "#99AAB5",
+    "actorBkg": "#EEF0FB",
+    "actorBorder": "#5B6EAE",
+    "signalColor": "#334155",
+    "activationBkgColor": "#DDE2F7"
+  },
+  "flowchart": {
+    "curve": "basis",
+    "htmlLabels": true,
+    "padding": 14,
+    "nodeSpacing": 40,
+    "rankSpacing": 55
+  },
+  "sequence": {
+    "mirrorActors": false,
+    "showSequenceNumbers": true,
+    "messageMargin": 48,
+    "boxMargin": 10,
+    "actorMargin": 90,
+    "width": 200,
+    "height": 60,
+    "wrap": true,
+    "noteMargin": 14,
+    "boxTextMargin": 8,
+    "messageAlign": "center"
+  },
+  "themeCSS": "foreignObject div { max-width: 420px !important; } .edgeLabel { background-color: #ffffff !important; } .edgeLabel p { background-color: #ffffff !important; }"
+}
