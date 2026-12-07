@@ -1676,6 +1676,19 @@ paths:
       responses:
         '200':
           description: Ver community.yaml → GET /servers/{serverId}/roles/
+          headers:
+            ETag:
+              description: >
+                Versión del orden de los roles, que va en `If-Match` al
+                reordenar. El gateway la devuelve tal cual y la expone por CORS
+                para que la lea el navegador. Ver community.yaml →
+                `RoleOrderETag`.
+              schema:
+                type: string
+            Cache-Control:
+              description: Siempre `no-store`. Ver community.yaml → `NoStore`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1729,6 +1742,74 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/roles/order:
+    put:
+      summary: '[proxy → community] Reordenar la jerarquía de roles'
+      description: >
+        El orden completo de los roles, del más bajo al más alto, con el `ETag`
+        de la lista en `If-Match` (SCRUM-65). El gateway reenvía `If-Match` y
+        devuelve el `ETag` sin tocarlos, y el CORS permite mandar el primero y
+        leer el segundo desde el navegador.
+      operationId: gatewayReorderRoles
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: 'community.yaml#/components/parameters/IfMatchRoleOrder'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/RoleOrderUpdate'
+      responses:
+        '200':
+          description: Ver community.yaml → PUT /servers/{serverId}/roles/order
+          headers:
+            ETag:
+              description: El `ETag` del orden nuevo. Ver community.yaml → `RoleOrderETag`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'community.yaml#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            Sin `MANAGE_ROLES`, o cambia el orden de los roles a la altura de su
+            rol más alto o por encima, o sube un rol hasta ahí. Ver
+            community.yaml para los tres mensajes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          description: >
+            La lista de roles cambió desde que se leyó el `ETag`: alguien
+            reordenó, creó o eliminó un rol. Hay que releerla.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          description: Falta `If-Match`, viene vacío o es `*`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/servers/{serverId}/roles/{roleId}:
     patch:

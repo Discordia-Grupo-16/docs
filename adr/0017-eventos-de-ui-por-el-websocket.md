@@ -194,6 +194,7 @@ cuando cambia su perfil.
 | `community.server.ownership-transferred` | No (`community`) | Servidor | `server` |
 | `community.server.ownership-transfer-changed` | No (`community`) | El destinatario y el owner | `ownershipTransfers` |
 | `community.role.deleted` | No (`community`) | Servidor | `roles` y `members` |
+| `community.server.roles-reordered` | No (`community`) | Servidor | `roles` y `members` |
 
 Los eventos que todavía no existen los agrega su dueño al catálogo cuando los implementa, y sumar
 la fila al consumidor es una línea y un test. Los nombres de la tabla son los que corresponden a la
@@ -256,9 +257,10 @@ exista, relee, y se queda con el estado viejo hasta el siguiente aviso.
 
 **Qué queda pendiente por esta decisión**
 
-- **La lista de roles tiene aviso solo al eliminar un rol** (`community.role.deleted`). Crear un
-  rol, editar sus permisos y marcarlo por defecto, igual que el desbaneo, no tienen evento y siguen
-  con el respaldo de 60 segundos hasta que lo tengan.
+- **La lista de roles tiene aviso al eliminar un rol** (`community.role.deleted`, SCRUM-64) **y al
+  reordenarlos** (`community.server.roles-reordered`, SCRUM-65). Crear un rol, editar sus permisos y
+  marcarlo por defecto, igual que el desbaneo, no tienen evento y siguen con el respaldo de 60
+  segundos hasta que lo tengan.
 - Los eventos que marca la tabla como inexistentes los publican sus dueños: `layout-updated` y
   `server.updated` (`community`, organización del servidor), los de la transferencia de propiedad
   (`community`) y `profile-updated` (`identity`, que ya figura en el catálogo pero todavía no se

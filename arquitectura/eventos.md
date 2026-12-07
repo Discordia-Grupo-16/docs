@@ -122,6 +122,7 @@ Las reglas de ack, prefetch, backoff y dead-letter (sección anterior) aplican i
 | `community.server.ownership-transferred` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, previousOwnerId, newOwnerId }` ⁸ | SCRUM-35; ADR-0017                                             |
 | `community.server.ownership-transfer-changed` | `community` | `chat` (avisos de UI, cola por instancia ⁷) | `{ serverId, fromUserId, toUserId }` ⁸ | SCRUM-35; ADR-0017                                             |
 | `community.role.deleted` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, roleId }` ¹¹ | SCRUM-64; ADR-0017                                             |
+| `community.server.roles-reordered` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹⁸ | SCRUM-65; ADR-0017                                             |
 | `community.banned-word.created` | `community` | `metrics` (fan-out) | `{ serverId, wordId, word }` ¹⁹ | SCRUM-74 Filtro de palabras prohibidas                         |
 | `community.banned-word.deleted` | `community` | `metrics` (fan-out) | `{ serverId, wordId, word }` ¹⁹ | SCRUM-74 Filtro de palabras prohibidas                         |
 | `chat.message.sent` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, createdAt, clientMessageId, attachments?, mentions: { userIds, roleIds, everyone }, mentionedUserIds }` ¹⁶ | SCRUM-41, SCRUM-47, SCRUM-48                                   |
@@ -135,8 +136,8 @@ Las reglas de ack, prefetch, backoff y dead-letter (sección anterior) aplican i
 | `identity.user.suspended` | `identity` | `chat` (cierre de sockets, cola por instancia), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ userId, suspendedBy }` ⁵ | SCRUM-81                                                       |
 | `identity.user.reactivated` | `identity` | `metrics` (fan-out) | `{ userId, reactivatedBy }` ⁵ | SCRUM-82                                                       |
 | `identity.user.profile-updated` | `identity` | `chat` (aviso a los clientes conectados, cola por instancia), `metrics` (fan-out) | `{ userId }` ⁶ | SCRUM-167                                                      |
-| `identity.incident.created` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ¹⁸ | SCRUM-92                                                       |
-| `identity.incident.resolved` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ¹⁸ | SCRUM-92                                                       |
+| `identity.incident.created` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ²⁰ | SCRUM-92                                                       |
+| `identity.incident.resolved` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ²⁰ | SCRUM-92                                                       |
 
 ¹ Payload de los cinco eventos de `community` propuesto por `chat`, que es quien primero los necesita (proyección local de autorización). Es una propuesta, no el contrato: el dueño de `community` la confirma o la reemplaza en la historia que implementa cada evento y actualiza esta tabla en ese PR. Para el CP1 solo son obligatorios `member.joined` y `channel.created` (la demo depende de ellos); `chat` ya consume también `member.left` y `channel.deleted`, y se catalogan todos ahora para que el nombre y el payload no cambien cuando se implementen. `channel.updated` no lo consume la **proyección** de `chat`: el nombre y el tipo de un canal no cambian quién puede escribir en él (la regla del CP1 es que ser miembro del servidor habilita todos sus canales), así que esa cola ni siquiera se bindea a ese evento. Lo que sí lo consume es la cola de avisos de UI (nota ⁷), que no usa la proyección.
 
@@ -289,11 +290,14 @@ Y las que agrega `roleIds` (SCRUM-47):
    - **Y al borrarse un servidor o un canal:** con `community.server.deleted`, `chat` borra los ajustes de ese servidor y de sus canales, de todos los usuarios; con `community.channel.deleted`, los de ese canal. Sin mirar nada antes, porque lo borrado no vuelve: repetir el borrado no hace daño. Tampoco publica este evento. Suspender un servidor (`community.server.suspended`) no borra nada, porque se puede reactivar.
    - **Sin datos personales:** solo ids y el nivel elegido.
 
-¹⁸ **Incidentes** (SCRUM-92). `identity.incident.created` se publica después de guardar un incidente nuevo; `identity.incident.resolved`, después de guardar su resolución. Ambos llevan `{ incident_id }`.
-   - **Aviso de UI:** cada instancia de `chat` convierte ambos eventos en un `invalidate` con `resources: ["incidents"]` y lo envía a todas sus conexiones WebSocket abiertas. No depende de pertenecer a un servidor ni lleva `serverId`.
-   - **Idempotencia:** un duplicado solo repite el aviso y provoca una relectura; no hay estado que mantener.
+¹⁸ **Reorden de la jerarquía de roles** (SCRUM-65). Se publica **después del commit** y **solo si el orden cambió**: pedir el orden que ya hay responde `200` sin publicar. No va acompañado de `community.member.permissions-changed`, porque el permiso efectivo es el OR de los roles y no depende del orden ([ADR-0011](../adr/0011-roles-y-permisos-en-community.md)): nadie gana ni pierde canales ni voz. El payload es solo el `serverId`, sin el orden: quien lo recibe relee la lista de roles y la de miembros por HTTP.
+   - **Idempotencia:** igual que los avisos de la nota ⁷, un duplicado solo repite una relectura.
 
 ¹⁹ **Palabras baneadas.** `community.banned-word.created` y `community.banned-word.deleted` llevan `{ serverId, wordId, word }`. Se publican después de confirmar la creación o eliminación. Banear una palabra que ya existe en el servidor es idempotente: devuelve el registro existente y no publica otro evento. El evento de eliminación se publica solo cuando se elimina un registro existente.
+
+²⁰ **Incidentes** (SCRUM-92). `identity.incident.created` se publica después de guardar un incidente nuevo; `identity.incident.resolved`, después de guardar su resolución. Ambos llevan `{ incident_id }`.
+   - **Aviso de UI:** cada instancia de `chat` convierte ambos eventos en un `invalidate` con `resources: ["incidents"]` y lo envía a todas sus conexiones WebSocket abiertas. No depende de pertenecer a un servidor ni lleva `serverId`.
+   - **Idempotencia:** un duplicado solo repite el aviso y provoca una relectura; no hay estado que mantener.
 
 ## Nota sobre los dos lenguajes
 
