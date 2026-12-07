@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    actor A as Persona A
+    participant H1 as chat · instancia 1
+    participant M as MongoDB
+    participant Q as RabbitMQ
+    participant H2 as chat · instancia 2
+    actor B as Persona B
+
+    Note over A,H1: A tiene su WebSocket abierto en la instancia 1
+    Note over H2,B: B tiene el suyo en la instancia 2
+
+    A->>H1: frame message.send
+    Note over H1,M: valida el texto (no vacío, hasta 2000 caracteres)<br/>y autoriza con su proyección local:<br/>miembro activo, SEND_MESSAGES, sin silencio
+    H1->>M: guarda el mensaje (índice único por clientMessageId)
+    H1-->>A: frame message.ack
+    H1->>Q: publica chat.message.sent, recién después de guardar
+
+    par cada instancia recibe el evento en su cola exclusiva
+        Q->>H1: chat.message.sent
+        H1-->>A: frame message.created
+    and
+        Q->>H2: chat.message.sent
+        Note over H2,B: reenvía solo a las conexiones suscriptas<br/>al servidor con VIEW_CHANNEL
+        H2-->>B: frame message.created (y mention si lo nombraron)
+    end
+
+    Note over H1,H2: Si RabbitMQ cae, el mensaje ya está en MongoDB<br/>y B lo recupera por el historial al reconectarse

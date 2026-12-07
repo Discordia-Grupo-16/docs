@@ -22,7 +22,10 @@ info:
       /api/v1/channels/{channelId}/read, /api/v1/users/me/unread,
       /api/v1/users/me/read-all, /api/v1/users/me/notification-settings*,
       /api/v1/servers/{serverId}/voice-participants,
+      /api/v1/servers/{serverId}/presence, /api/v1/users/me/presence,
       /api/v1/webhooks/livekit → chat-y-real-time
+      (las de `/api/v1/servers/{serverId}/...` que van a `chat` se declaran
+      antes que el prefijo `/api/v1/servers*` de `community`)
     - /api/v1/admin/users* → identity (backoffice, solo staff)
     - /api/v1/password-resets* → identity (públicas, sin JWT)
     - /api/v1/ws-ticket → lo atiende el propio gateway (sin upstream)
@@ -1035,6 +1038,48 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
+  /api/v1/servers/{serverId}/audit-log:
+    get:
+      summary: '[proxy → community] Listar el registro de auditoría de moderación'
+      description: >
+        Pide `VIEW_AUDIT_LOG` (Ver registro de auditoría de moderación).
+        Paginado por cursor: query `before` (el `id` de la última entrada) y
+        `limit`.
+      operationId: gatewayListAuditLog
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: before
+          required: false
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: Ver community.yaml → GET .../audit-log
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/AuditLogPage'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/servers/{serverId}/report-groups:
     get:
       summary: '[proxy → community] Listar los reportes pendientes, agrupados'
@@ -1165,6 +1210,113 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/banned_words:
+    post:
+      summary: '[proxy → community] Banear una palabra en un servidor'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → POST /banned_words.
+      operationId: gatewayCreateBannedWord
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/BanWordRequest'
+      responses:
+        '201':
+          description: Ver community.yaml → POST /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    get:
+      summary: '[proxy → community] Listar las palabras baneadas de un servidor'
+      description: >
+        Requiere `MANAGE_SERVER`. `server_id` es obligatorio; `limit` admite
+        de 1 a 100 y `offset` debe ser mayor o igual a cero. Ver
+        community.yaml → GET /banned_words.
+      operationId: gatewayListBannedWords
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Ver community.yaml → GET /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/banned_words/{word_id}:
+    delete:
+      summary: '[proxy → community] Desbanear una palabra'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → DELETE /banned_words/{word_id}.
+      operationId: gatewayDeleteBannedWord
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: word_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ver community.yaml → DELETE /banned_words/{word_id}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
@@ -1641,6 +1793,148 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
+  /api/v1/incidents:
+    post:
+      summary: '[proxy → identity] Notificar un nuevo incidente'
+      description: Solo staff; identity valida el rol del usuario.
+      operationId: gatewayCreateIncident
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'identity.yaml#/components/schemas/CreateIncidentRequest'
+      responses:
+        '201':
+          description: Ver identity.yaml → POST /incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      summary: '[proxy → identity] Listar incidentes abiertos'
+      operationId: gatewayListIncidents
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/admin:
+    get:
+      summary: '[proxy → identity] Listar todos los incidentes (backoffice)'
+      description: Solo staff; identity responde 403 si el rol no es staff.
+      operationId: gatewayListIncidentsAdmin
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents/admin
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/{incident_id}:
+    delete:
+      summary: '[proxy → identity] Marcar un incidente como resuelto'
+      description: Solo staff; identity responde 404 si el incidente no existe.
+      operationId: gatewayResolveIncident
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Ver identity.yaml → DELETE /incidents/{incident_id}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /api/v1/servers/{serverId}/roles/:
     get:
       summary: '[proxy → community] Listar roles'
@@ -1652,6 +1946,19 @@ paths:
       responses:
         '200':
           description: Ver community.yaml → GET /servers/{serverId}/roles/
+          headers:
+            ETag:
+              description: >
+                Versión del orden de los roles, que va en `If-Match` al
+                reordenar. El gateway la devuelve tal cual y la expone por CORS
+                para que la lea el navegador. Ver community.yaml →
+                `RoleOrderETag`.
+              schema:
+                type: string
+            Cache-Control:
+              description: Siempre `no-store`. Ver community.yaml → `NoStore`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1705,6 +2012,74 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/roles/order:
+    put:
+      summary: '[proxy → community] Reordenar la jerarquía de roles'
+      description: >
+        El orden completo de los roles, del más bajo al más alto, con el `ETag`
+        de la lista en `If-Match` (SCRUM-65). El gateway reenvía `If-Match` y
+        devuelve el `ETag` sin tocarlos, y el CORS permite mandar el primero y
+        leer el segundo desde el navegador.
+      operationId: gatewayReorderRoles
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: 'community.yaml#/components/parameters/IfMatchRoleOrder'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/RoleOrderUpdate'
+      responses:
+        '200':
+          description: Ver community.yaml → PUT /servers/{serverId}/roles/order
+          headers:
+            ETag:
+              description: El `ETag` del orden nuevo. Ver community.yaml → `RoleOrderETag`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'community.yaml#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            Sin `MANAGE_ROLES`, o cambia el orden de los roles a la altura de su
+            rol más alto o por encima, o sube un rol hasta ahí. Ver
+            community.yaml para los tres mensajes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          description: >
+            La lista de roles cambió desde que se leyó el `ETag`: alguien
+            reordenó, creó o eliminó un rol. Hay que releerla.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          description: Falta `If-Match`, viene vacío o es `*`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/servers/{serverId}/roles/{roleId}:
     patch:
@@ -2197,6 +2572,66 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/servers/{serverId}/presence:
+    get:
+      summary: '[proxy → chat-y-real-time] Estado de actividad de los miembros de un servidor'
+      description: >
+        SCRUM-27. Va a `chat`, no a `community`: la ruta se declara antes
+        que las de `/api/v1/servers/...` de `community` en `routes.yaml`.
+      operationId: gatewayGetServerPresence
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '200':
+          description: Ver chat.yaml → GET /servers/{serverId}/presence
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'chat.yaml#/components/schemas/MemberPresence'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/users/me/presence:
+    put:
+      summary: '[proxy → chat-y-real-time] Fijar o quitar el estado manual del usuario'
+      description: >
+        SCRUM-27, CA3. Va a `chat`, no a `identity`: la ruta se declara
+        antes que el prefijo `/api/v1/users*` de `identity`.
+      operationId: gatewaySetMyPresence
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'chat.yaml#/components/schemas/SetPresenceRequest'
+      responses:
+        '204':
+          description: Ver chat.yaml → PUT /users/me/presence
+        '400':
+          description: Ver chat.yaml → PUT /users/me/presence
+          content:
+            application/problem+json:
+              schema:
+                $ref: 'chat.yaml#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
