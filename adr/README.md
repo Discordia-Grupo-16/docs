@@ -28,6 +28,7 @@ Si agregás un ADR, agregá el renglón acá en el mismo PR.
 | [ADR-0018](0018-recupero-segundo-factor-y-ticket-del-websocket.md)     | Recupero de contraseña, segundo factor y ticket de un solo uso del WebSocket | Aceptado | 2026-11-07 |
 | [ADR-0019](0019-suscripcion-a-avisos-separada-de-mensajes.md)          | Suscripción a avisos separada de la de mensajes en `chat`                    | Aceptado | 2026-11-12 |
 | [ADR-0020](0020-silenciado-no-publica-la-camara.md)                    | Un miembro silenciado por un moderador tampoco publica la cámara             | Aceptado | 2026-11-28 |
+| [ADR-0021](0021-reportes-de-moderacion-en-community.md) | Reportes de moderación en `community`, con la copia del mensaje por evento | Aceptado | 2026-12-01 |
 
 ## De servicio (referencia)
 
