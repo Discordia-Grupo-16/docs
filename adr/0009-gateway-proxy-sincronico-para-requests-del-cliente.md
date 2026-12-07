@@ -114,7 +114,7 @@ La consigna pide justificar cada comunicación sincrónica. Las 19 operaciones H
 | `POST /api/v1/servers` | sí — `201` con el servidor creado | `community.server.created` | `metrics` |
 | `GET /api/v1/servers/{serverId}` | sí — lectura, `403` si no es miembro | — | |
 | `DELETE /api/v1/servers/{serverId}/members/me` | sí — `204` | `community.member.left` | `chat`, `metrics` |
-| `PUT /api/v1/servers/{serverId}/bans/{userId}` | sí — `204`, idempotente | `community.member.left` | `chat`, `metrics` |
+| `PUT /api/v1/servers/{serverId}/bans/{userId}` | sí — `204`, idempotente | `community.member.left`, `community.audit-entry.recorded` (si se guardó el baneo) | `chat`, `metrics` |
 | `GET /api/v1/servers/{serverId}/ownership-transfer` | sí — lectura, `403` si no es el owner | — | |
 | `POST /api/v1/servers/{serverId}/ownership-transfer` | sí — `201` con la pendiente; `403`, `409` y `422` | `community.server.ownership-transfer-changed` | `chat` |
 | `DELETE /api/v1/servers/{serverId}/ownership-transfer` | sí — `204`, idempotente | `community.server.ownership-transfer-changed` | `chat` |
@@ -129,9 +129,10 @@ La consigna pide justificar cada comunicación sincrónica. Las 19 operaciones H
 | `GET /api/v1/servers/{serverId}/channels` | sí — lectura | — | |
 | `PATCH /api/v1/servers/{serverId}/channels/{channelId}` | sí — `200` con el canal | `community.channel.updated` | `chat`, `metrics` |
 | `DELETE /api/v1/servers/{serverId}/channels/{channelId}` | sí — `204` | `community.channel.deleted` | `chat`, `metrics` |
-| `DELETE /api/v1/servers/{serverId}/roles/{roleId}` | sí — `204`; `403`, `404` y `409` | `community.member.permissions-changed` (si alguien tenía el rol), `community.role.deleted` | `chat`, `metrics` |
+| `DELETE /api/v1/servers/{serverId}/roles/{roleId}` | sí — `204`; `403`, `404` y `409` | `community.member.permissions-changed` (si alguien tenía el rol), `community.role.deleted`, `community.audit-entry.recorded` | `chat`, `metrics` |
 | `GET /api/v1/servers/{serverId}/reports/mine` | sí — lectura | — | |
 | `POST /api/v1/servers/{serverId}/reports` | sí — `201`, `200` en el reintento; `403`, `404`, `409` y `422` | `community.report.created` | `chat`, `metrics` |
+| `GET /api/v1/servers/{serverId}/audit-log` | sí — lectura; `403` sin `VIEW_AUDIT_LOG` o con el servidor suspendido, `404`, `422` | — | |
 | `GET /api/v1/servers/{serverId}/report-groups` | sí — lectura, `403` sin `MODERATE_MEMBERS` | — | |
 | `GET /api/v1/servers/{serverId}/report-summary` | sí — lectura, `403` sin `MODERATE_MEMBERS` | — | |
 | `POST /api/v1/servers/{serverId}/report-reviews` | sí — `204`; `403` y `422` | `community.report.reviewed` (si cambió algo) | `chat`, `metrics` |

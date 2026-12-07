@@ -532,10 +532,10 @@ paths:
         CA1, CA2 y CA3 de "Expulsar miembro" (SCRUM-68).
 
         La expulsión borra la membresía, y con ella las asignaciones de rol
-        del miembro, y nada más: no queda registrado en ningún lado. Por eso
-        puede volver con cualquier invitación válida, y eso es lo que la separa
-        del baneo (`PUT /servers/{serverId}/bans/{userId}`), que además lo
-        registra para que no pueda volver. Es el CA1.
+        del miembro. No lo registra como baneado: puede volver con cualquier
+        invitación válida, y eso es lo que la separa del baneo
+        (`PUT /servers/{serverId}/bans/{userId}`), que además lo registra para
+        que no pueda volver. Es el CA1.
 
         `DELETE` porque borra un recurso, la membresía, igual que
         `DELETE /servers/{serverId}/members/me` cuando el que se va es el
@@ -548,13 +548,19 @@ paths:
         —ni para un `ADMINISTRATOR`—. Eso es el CA2.
 
         No es idempotente: expulsar a quien no es miembro responde `404`,
-        porque no queda ningún estado que afirmar. Tampoco recibe motivo, ya
-        que la expulsión no deja registro.
+        porque no queda ningún estado que afirmar. No recibe motivo.
 
         Publica `community.member.left` con `reason: kicked`, el mismo evento
         que un abandono voluntario o un baneo: `chat` ya corta el acceso con
-        él, así que expulsar no necesita un evento nuevo ni un consumidor
-        nuevo.
+        él, así que expulsar no necesita un evento nuevo para cortarlo.
+
+        **Registro de auditoría.** Cada expulsión aplicada deja una entrada
+        `kick` en el registro del servidor
+        (`GET /servers/{serverId}/audit-log`), en la misma transacción que la
+        expulsión, y publica `community.audit-entry.recorded` después del
+        commit. Una expulsión rechazada (`403`, `404`) no deja entrada: si dos
+        moderadores expulsan a la vez, el segundo recibe `404` y queda una sola
+        entrada.
       operationId: kickServerMember
       parameters:
         - $ref: '#/components/parameters/XUserId'
@@ -664,7 +670,14 @@ paths:
 
         Publica `community.member.left` con `reason: banned`, el mismo evento
         que un abandono voluntario: `chat` ya corta el acceso con él, así que
-        banear no necesita un evento nuevo ni un consumidor nuevo.
+        banear no necesita un evento nuevo para cortarlo.
+
+        **Registro de auditoría.** El baneo que se guarda deja una entrada
+        `ban` en el registro del servidor (`GET /servers/{serverId}/audit-log`),
+        con el motivo si se cargó, en la misma transacción que el baneo, y
+        publica `community.audit-entry.recorded` después del commit. Banear a
+        alguien ya baneado (`204` sin cambios) y un baneo rechazado no dejan
+        entrada; si dos moderadores banean a la vez, queda una sola.
 
         Los baneados se listan con `GET /servers/{serverId}/bans/` y un baneo
         se revoca con `DELETE` en este mismo path (SCRUM-70).
@@ -684,8 +697,9 @@ paths:
                   type: string
                   description: >
                     Motivo, opcional y sólo para el registro: queda guardado
-                    con quién baneó, y no viaja en el evento. Vacío o en blanco
-                    se guarda como ausente.
+                    con quién baneó y en la entrada del registro de auditoría,
+                    y no viaja en ningún evento. Vacío o en blanco se guarda
+                    como ausente.
                   maxLength: 500
       responses:
         '204':
@@ -729,10 +743,11 @@ paths:
       description: >
         CA1 y CA2 de "Revocar baneo" (SCRUM-70).
 
-        Revocar borra el registro del baneo y nada más: es el mismo registro
-        que chequea `POST /invites/{code}`, así que sin él el usuario vuelve a
-        poder unirse con cualquier invitación válida. Es el CA1. No lo vuelve
-        miembro: tiene que entrar él, aceptando una invitación.
+        Revocar borra el baneo vigente: es el mismo que chequea
+        `POST /invites/{code}`, así que sin él el usuario vuelve a poder unirse
+        con cualquier invitación válida. Es el CA1. No lo vuelve miembro: tiene
+        que entrar él, aceptando una invitación. No borra nada del registro de
+        auditoría: la entrada del baneo, con su motivo, se conserva.
 
         Es el par del `PUT` sobre el mismo recurso y, como él, idempotente:
         afirma que el usuario no está baneado. Revocar un baneo que no existe
@@ -743,9 +758,16 @@ paths:
         es el CA2. No hay jerarquía que respetar: el baneado ya no es miembro
         ni tiene roles, así que no hay posición contra la cual comparar.
 
-        No publica ningún evento: nadie lo consume. Cuando el usuario vuelve
-        con una invitación sale `community.member.joined`, como en cualquier
-        ingreso.
+        Cuando el usuario vuelve con una invitación sale
+        `community.member.joined`, como en cualquier ingreso.
+
+        **Registro de auditoría.** Solo si había un baneo que borrar, deja una
+        entrada `unban` en el registro del servidor
+        (`GET /servers/{serverId}/audit-log`), en la misma transacción, y
+        publica `community.audit-entry.recorded` después del commit; es el
+        único evento que publica. Revocar un baneo que no existía no deja
+        entrada ni publica nada. Toma el lock del servidor, como banear, así
+        dos revocaciones simultáneas dejan una sola entrada.
       operationId: revokeServerBan
       parameters:
         - $ref: '#/components/parameters/XUserId'
@@ -814,7 +836,14 @@ paths:
         que expulsar a alguien silenciado y que vuelva con una invitación no lo
         levanta.
 
-        La auditoría del silencio no es de este endpoint: la escribe SCRUM-72.
+        **Registro de auditoría.** Cada silencio aplicado deja una entrada
+        `mute` en el registro del servidor (`GET /servers/{serverId}/audit-log`),
+        con la duración y el vencimiento, en la misma transacción, y publica
+        `community.audit-entry.recorded` después del commit. Volver a silenciar
+        a alguien ya silenciado deja otra entrada, con la duración nueva. Un
+        silencio rechazado no deja entrada, y que venza tampoco: nadie ejecutó
+        esa acción.
+
         Los silenciados se ven en `GET /servers/{serverId}/members/`
         (`muted_until`) y el silenciado se entera de que lo está con
         `my_muted_until` de `GET /servers/{serverId}`. Un silencio se levanta
@@ -894,6 +923,13 @@ paths:
         Publica `community.member.unmuted` después del commit, **solo si la
         fila borrada seguía vigente** (`muted_until` en el futuro). Si no había
         fila, o estaba vencida, no publica.
+
+        **Registro de auditoría.** Con la misma condición, deja una entrada
+        `unmute` en el registro del servidor
+        (`GET /servers/{serverId}/audit-log`), en la misma transacción, y
+        publica `community.audit-entry.recorded` después del commit. Vale
+        también si el usuario ya no es miembro. Levantar un silencio que no
+        había, o que ya había vencido, no deja entrada.
       operationId: unmuteMember
       parameters:
         - $ref: '#/components/parameters/XUserId'
@@ -915,6 +951,99 @@ paths:
                 $ref: '#/components/schemas/ErrorResponse'
         '404':
           description: Servidor inexistente.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /servers/{serverId}/audit-log:
+    get:
+      summary: Listar el registro de auditoría de moderación del servidor
+      description: >
+        El registro de las acciones de moderación del servidor: quién la
+        ejecutó, sobre quién y cuándo. Hay seis acciones: expulsar (`kick`),
+        banear (`ban`), revocar un baneo (`unban`), silenciar (`mute`),
+        levantar un silencio a mano (`unmute`) y eliminar un rol
+        (`role_delete`). Cada una deja su entrada en la misma transacción que
+        la acción, solo cuando se aplicó: una acción rechazada, o que no cambió
+        nada, no deja entrada (ver cada endpoint). Las entradas no se editan
+        ni se borran; se van solo con el servidor.
+
+        Pide `VIEW_AUDIT_LOG` (ADR-0011), que `ADMINISTRATOR` implica y el
+        owner tiene siempre. `KICK_MEMBERS`, `BAN_MEMBERS` o
+        `MODERATE_MEMBERS` no alcanzan. Los chequeos van en este orden, para no
+        revelarle nada a quien no puede ver el registro: servidor inexistente
+        (`404`), permiso (`403`), servidor suspendido (`403`) y parámetros
+        (`422`).
+
+        Las entradas van de la más nueva a la más vieja, de a `limit`, y las
+        siguientes se piden con `before` = el `id` de la última recibida, hasta
+        que `meta.has_more` es `false`. Entradas nuevas que lleguen mientras
+        tanto no desplazan ni repiten las páginas siguientes: el cursor es la
+        entrada, no una posición.
+
+        No trae nombres ni avatares, que son de `identity`: el cliente los
+        resuelve con `GET /users?ids=` (ver identity.yaml), y muestra los
+        actuales aunque la persona ya no sea miembro. El motivo del baneo lo
+        ve cualquiera con el permiso, tenga o no `BAN_MEMBERS`. Las entradas
+        nuevas se avisan por el WebSocket de `chat` con `invalidate` y el
+        recurso `auditLog` (ADR-0017).
+      operationId: listAuditLog
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - $ref: '#/components/parameters/ServerId'
+        - in: query
+          name: before
+          required: false
+          description: >
+            El `id` de la última entrada de la página anterior. Sin él, la
+            primera página.
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 50
+      responses:
+        '200':
+          description: >
+            Una página del registro, de la entrada más nueva a la más vieja.
+            Vacía si no hay ninguna.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuditLogPage'
+        '403':
+          description: >
+            Dos motivos, cada uno con su mensaje:
+
+
+            1. Quien pide no tiene `VIEW_AUDIT_LOG` (ni `ADMINISTRATOR`, ni es
+            el owner), o no es miembro: "No tenés permiso para ver el registro
+            de auditoría". No devuelve ninguna entrada, ni dice si hay.
+
+
+            2. El servidor está suspendido: "El servidor está suspendido". Las
+            entradas se conservan y vuelven a verse al reactivarlo.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: "Servidor inexistente: \"Servidor no encontrado\"."
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: >
+            `limit` fuera de rango, o `before` no es una entrada de este
+            servidor. Se evalúa después del permiso.
           content:
             application/problem+json:
               schema:
@@ -2005,6 +2134,15 @@ paths:
         importa: la jerarquía solo compara posiciones.
 
 
+        **Registro de auditoría.** Cada rol eliminado deja una entrada
+        `role_delete` en el registro del servidor
+        (`GET /servers/{serverId}/audit-log`), con el nombre que tenía el rol,
+        en la misma transacción, y publica `community.audit-entry.recorded`
+        después del commit. Toma el lock del servidor, así una segunda
+        eliminación simultánea responde `404` y queda una sola entrada. Una
+        eliminación rechazada no deja entrada.
+
+
         El orden de los chequeos define qué código llega: `MANAGE_ROLES`
         (403), rol inexistente (404), jerarquía (403), rol por defecto (409)
         y por último quedarse sin `ADMINISTRATOR` (409).
@@ -3012,6 +3150,86 @@ components:
           description: >
             Hoy sale sin zona horaria (sin `Z`), así que no cumple `date-time` ni
             `procesos/convenciones.md`: es la deuda conocida de las fechas de `community`.
+
+    AuditAction:
+      description: >
+        La acción de moderación de una entrada del registro: expulsar, banear,
+        revocar un baneo, silenciar, levantar un silencio o eliminar un rol.
+      type: string
+      enum: [kick, ban, unban, mute, unmute, role_delete]
+
+    AuditLogEntry:
+      description: >
+        Una entrada del registro de auditoría. Cada acción trae solo sus
+        campos; los demás van en `null`. Sin nombres ni avatares, que son de
+        `identity`. Las fechas van en UTC y con `Z`.
+      type: object
+      required:
+        - id
+        - action
+        - actor_id
+        - target_user_id
+        - target_role_name
+        - ban_reason
+        - mute_duration_seconds
+        - muted_until
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        action:
+          $ref: '#/components/schemas/AuditAction'
+        actor_id:
+          description: Quien ejecutó la acción.
+          type: string
+          format: uuid
+        target_user_id:
+          description: El afectado. `null` solo en `role_delete`.
+          type: string
+          format: uuid
+          nullable: true
+        target_role_name:
+          description: >
+            Solo en `role_delete`: el nombre que tenía el rol al eliminarlo.
+            No se vincula con ningún rol vivo.
+          type: string
+          nullable: true
+        ban_reason:
+          description: Solo en `ban`, y solo si se cargó un motivo.
+          type: string
+          nullable: true
+        mute_duration_seconds:
+          description: Solo en `mute`.
+          type: integer
+          nullable: true
+        muted_until:
+          description: Solo en `mute`. El vencimiento que calculó el servidor.
+          type: string
+          format: date-time
+          nullable: true
+        created_at:
+          description: Cuándo se ejecutó la acción.
+          type: string
+          format: date-time
+
+    AuditLogPage:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/AuditLogEntry'
+        meta:
+          type: object
+          required: [has_more]
+          properties:
+            has_more:
+              description: >
+                Hay entradas más viejas: se piden con `before` = el `id` de la
+                última de `data`.
+              type: boolean
 
     ReportTargetType:
       description: Qué se reporta.
