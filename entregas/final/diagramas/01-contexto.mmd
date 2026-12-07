@@ -1,0 +1,22 @@
+flowchart TB
+    persona(["<b>Persona usuaria</b><br/>Chatea y habla en servidores<br/>desde la web o el celular"]):::persona
+    staff(["<b>Staff de la plataforma</b><br/>Suspende cuentas y servidores<br/>desde el backoffice"]):::persona
+
+    discordia["<b>Discordia</b><br/>Plataforma de comunidades:<br/>servidores, canales de texto y de voz,<br/>roles, permisos y moderación"]:::sistema
+
+    livekit["<b>LiveKit Cloud</b><br/>Audio y video en tiempo real"]:::externo
+    brevo["<b>Brevo</b><br/>Envío de emails"]:::externo
+    google["<b>Google Identity</b><br/>Login federado"]:::externo
+    cloudinary["<b>Cloudinary</b><br/>Almacén de imágenes y archivos"]:::externo
+
+    persona -->|"usa la web y la app móvil<br/>(HTTPS y WebSocket)"| discordia
+    staff -->|"usa el backoffice<br/>(HTTPS)"| discordia
+    persona -. "audio y video<br/>(WebRTC, directo)" .-> livekit
+    discordia -->|"firma tokens de sala<br/>y administra las salas"| livekit
+    discordia -->|"manda el mail<br/>de recupero de contraseña"| brevo
+    discordia -->|"verifica el token<br/>de inicio de sesión"| google
+    discordia -->|"guarda avatares,<br/>íconos y adjuntos"| cloudinary
+
+    classDef persona fill:#E3E5E8,stroke:#4F545C,color:#23272A,stroke-width:2px
+    classDef sistema fill:#5B6EAE,stroke:#3C4A7D,color:#ffffff,stroke-width:3px
+    classDef externo fill:#f1f5f9,stroke:#64748b,color:#334155,stroke-dasharray:5 4,stroke-width:2px
