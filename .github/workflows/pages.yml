@@ -1,0 +1,38 @@
+name: pages
+
+# Publica el informe final en GitHub Pages: https://discordia-grupo-16.github.io/docs/
+# Solo se sube la carpeta site/ más el PDF de la entrega; el resto del repo no se publica.
+on:
+  push:
+    branches: [develop]
+    paths:
+      - "site/**"
+      - "entregas/final/entrega-informe-final.pdf"
+      - ".github/workflows/pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Armar el sitio
+        run: cp entregas/final/entrega-informe-final.pdf site/informe-final.pdf
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
