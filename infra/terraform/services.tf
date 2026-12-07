@@ -94,6 +94,10 @@ resource "aws_ecs_task_definition" "chat" {
       type  = "s3"
     }]
 
+    environment = [
+      { name = "CLOUDINARY_CLOUD_NAME", value = var.cloudinary_cloud_name }
+    ]
+
     secrets = [
       { name = "MONGO_URI", valueFrom = aws_ssm_parameter.mongo_uri.arn },
       { name = "RABBITMQ_URL", valueFrom = aws_ssm_parameter.rabbitmq_url.arn }
@@ -160,6 +164,14 @@ resource "aws_ecs_task_definition" "community" {
       { name = "DATABASE_URL", valueFrom = aws_ssm_parameter.community_db_url.arn },
       { name = "RABBITMQ_URL", valueFrom = aws_ssm_parameter.rabbitmq_url.arn }
     ]
+
+    healthCheck = {
+      command     = ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/livez')"]
+      interval    = 30
+      timeout     = 5
+      retries     = 3
+      startPeriod = 60
+    }
 
     logConfiguration = {
       logDriver = "awslogs"

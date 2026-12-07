@@ -15,10 +15,12 @@ info:
     - /api/v1/servers*, /api/v1/invites* → community
     - /api/v1/channels/{channelId}/messages,
       /api/v1/channels/{channelId}/messages/{messageId},
+      /api/v1/channels/{channelId}/messages/{messageId}/reactions/{emoji},
       /api/v1/channels/{channelId}/ws,
       /api/v1/channels/{channelId}/voice-tokens,
+      /api/v1/channels/{channelId}/voice-permissions,
       /api/v1/channels/{channelId}/read, /api/v1/users/me/unread,
-      /api/v1/users/me/read-all,
+      /api/v1/users/me/read-all, /api/v1/users/me/notification-settings*,
       /api/v1/servers/{serverId}/voice-participants,
       /api/v1/servers/{serverId}/presence, /api/v1/users/me/presence,
       /api/v1/webhooks/livekit → chat-y-real-time
@@ -884,6 +886,173 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
 
+  /api/v1/servers/{serverId}/mutes/{userId}:
+    put:
+      summary: '[proxy → community] Silenciar temporalmente a un miembro del servidor'
+      description: >
+        Pide `MODERATE_MEMBERS` y respeta la jerarquía (SCRUM-71). Body JSON
+        `{ duration_seconds }`. Idempotente: silenciar a un silenciado
+        reemplaza la duración.
+      operationId: gatewayMuteMember
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/MuteMemberRequest'
+      responses:
+        '200':
+          description: Ver community.yaml → PUT .../mutes/{userId}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'community.yaml#/components/schemas/ServerMute'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+    delete:
+      summary: '[proxy → community] Levantar el silencio de un miembro'
+      description: >
+        Pide `MODERATE_MEMBERS` y respeta la jerarquía (SCRUM-71).
+        Idempotente: levantar un silencio que no existe es `204`.
+      operationId: gatewayUnmuteMember
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: '#/components/parameters/UserId'
+      responses:
+        '204':
+          description: Ver community.yaml → DELETE .../mutes/{userId}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /api/v1/banned_words:
+    post:
+      summary: '[proxy → community] Banear una palabra en un servidor'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → POST /banned_words.
+      operationId: gatewayCreateBannedWord
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/BanWordRequest'
+      responses:
+        '201':
+          description: Ver community.yaml → POST /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordEnvelope'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+    get:
+      summary: '[proxy → community] Listar las palabras baneadas de un servidor'
+      description: >
+        Requiere `MANAGE_SERVER`. `server_id` es obligatorio; `limit` admite
+        de 1 a 100 y `offset` debe ser mayor o igual a cero. Ver
+        community.yaml → GET /banned_words.
+      operationId: gatewayListBannedWords
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Ver community.yaml → GET /banned_words
+          content:
+            application/json:
+              schema:
+                $ref: 'community.yaml#/components/schemas/BannedWordListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/banned_words/{word_id}:
+    delete:
+      summary: '[proxy → community] Desbanear una palabra'
+      description: Requiere `MANAGE_SERVER`; ver community.yaml → DELETE /banned_words/{word_id}.
+      operationId: gatewayDeleteBannedWord
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: word_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Ver community.yaml → DELETE /banned_words/{word_id}
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+
   /api/v1/servers/{serverId}/invites:
     post:
       summary: '[proxy → community] Generar invitación'
@@ -1139,6 +1308,82 @@ paths:
         '429':
           $ref: '#/components/responses/TooManyRequests'
 
+  /api/v1/channels/{channelId}/messages/{messageId}/reactions/{emoji}:
+    put:
+      summary: '[proxy → chat-y-real-time] Reaccionar a un mensaje'
+      description: >
+        SCRUM-49. El gateway reenvía el emoji tal como llegó, con su
+        percent-encoding: no lo decodifica ni lo valida. La validación es de
+        `chat`.
+      operationId: gatewayAddReaction
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/Emoji'
+      responses:
+        '200':
+          description: Ver chat.yaml → PUT /channels/{channelId}/messages/{messageId}/reactions/{emoji}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'chat.yaml#/components/schemas/MessageReactions'
+        '400':
+          description: UUID malformado o emoji inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      summary: '[proxy → chat-y-real-time] Quitar la reacción propia'
+      operationId: gatewayRemoveReaction
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+        - $ref: '#/components/parameters/MessageId'
+        - $ref: '#/components/parameters/Emoji'
+      responses:
+        '200':
+          description: Ver chat.yaml → DELETE /channels/{channelId}/messages/{messageId}/reactions/{emoji}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'chat.yaml#/components/schemas/MessageReactions'
+        '400':
+          description: UUID malformado o emoji inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /api/v1/channels/{channelId}/ws:
     get:
       summary: '[proxy → chat-y-real-time] Upgrade a WebSocket para un canal'
@@ -1281,6 +1526,148 @@ paths:
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
 
+  /api/v1/incidents:
+    post:
+      summary: '[proxy → identity] Notificar un nuevo incidente'
+      description: Solo staff; identity valida el rol del usuario.
+      operationId: gatewayCreateIncident
+      security:
+        - bearerAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'identity.yaml#/components/schemas/CreateIncidentRequest'
+      responses:
+        '201':
+          description: Ver identity.yaml → POST /incidents
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    get:
+      summary: '[proxy → identity] Listar incidentes abiertos'
+      operationId: gatewayListIncidents
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/admin:
+    get:
+      summary: '[proxy → identity] Listar todos los incidentes (backoffice)'
+      description: Solo staff; identity responde 403 si el rol no es staff.
+      operationId: gatewayListIncidentsAdmin
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            default: 20
+            minimum: 1
+            maximum: 100
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            default: 0
+            minimum: 0
+      responses:
+        '200':
+          description: Ver identity.yaml → GET /incidents/admin
+          content:
+            application/json:
+              schema:
+                $ref: 'identity.yaml#/components/schemas/IncidentList'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/incidents/{incident_id}:
+    delete:
+      summary: '[proxy → identity] Marcar un incidente como resuelto'
+      description: Solo staff; identity responde 404 si el incidente no existe.
+      operationId: gatewayResolveIncident
+      security:
+        - bearerAuth: []
+      parameters:
+        - in: path
+          name: incident_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '202':
+          description: Ver identity.yaml → DELETE /incidents/{incident_id}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'identity.yaml#/components/schemas/Incident'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
   /api/v1/servers/{serverId}/roles/:
     get:
       summary: '[proxy → community] Listar roles'
@@ -1292,6 +1679,19 @@ paths:
       responses:
         '200':
           description: Ver community.yaml → GET /servers/{serverId}/roles/
+          headers:
+            ETag:
+              description: >
+                Versión del orden de los roles, que va en `If-Match` al
+                reordenar. El gateway la devuelve tal cual y la expone por CORS
+                para que la lea el navegador. Ver community.yaml →
+                `RoleOrderETag`.
+              schema:
+                type: string
+            Cache-Control:
+              description: Siempre `no-store`. Ver community.yaml → `NoStore`.
+              schema:
+                type: string
           content:
             application/json:
               schema:
@@ -1345,6 +1745,74 @@ paths:
           $ref: '#/components/responses/NotFound'
         '422':
           $ref: '#/components/responses/UnprocessableEntity'
+
+  /api/v1/servers/{serverId}/roles/order:
+    put:
+      summary: '[proxy → community] Reordenar la jerarquía de roles'
+      description: >
+        El orden completo de los roles, del más bajo al más alto, con el `ETag`
+        de la lista en `If-Match` (SCRUM-65). El gateway reenvía `If-Match` y
+        devuelve el `ETag` sin tocarlos, y el CORS permite mandar el primero y
+        leer el segundo desde el navegador.
+      operationId: gatewayReorderRoles
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+        - $ref: 'community.yaml#/components/parameters/IfMatchRoleOrder'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'community.yaml#/components/schemas/RoleOrderUpdate'
+      responses:
+        '200':
+          description: Ver community.yaml → PUT /servers/{serverId}/roles/order
+          headers:
+            ETag:
+              description: El `ETag` del orden nuevo. Ver community.yaml → `RoleOrderETag`.
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'community.yaml#/components/schemas/Role'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          description: >
+            Sin `MANAGE_ROLES`, o cambia el orden de los roles a la altura de su
+            rol más alto o por encima, o sube un rol hasta ahí. Ver
+            community.yaml para los tres mensajes.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '412':
+          description: >
+            La lista de roles cambió desde que se leyó el `ETag`: alguien
+            reordenó, creó o eliminó un rol. Hay que releerla.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '428':
+          description: Falta `If-Match`, viene vacío o es `*`.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
 
   /api/v1/servers/{serverId}/roles/{roleId}:
     patch:
@@ -1529,6 +1997,45 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /api/v1/channels/{channelId}/voice-permissions:
+    put:
+      summary: '[proxy → chat-y-real-time] Volver a evaluar el permiso de publicar en un canal de voz'
+      description: >
+        SCRUM-71. Lo llama el cliente cuando cree que su silencio venció.
+        `chat` no le cree: vuelve a evaluar con su propia proyección. Sin body.
+      operationId: gatewayRefreshVoicePermissions
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+      responses:
+        '200':
+          description: Ver chat.yaml → PUT /channels/{channelId}/voice-permissions
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'chat.yaml#/components/schemas/VoicePublishState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/UnprocessableEntity'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+        '503':
+          description: Ver chat.yaml → la voz no está configurada en este entorno.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /api/v1/users/me/unread:
     get:
       summary: '[proxy → chat-y-real-time] Estado de no leídos del usuario'
@@ -1576,6 +2083,153 @@ paths:
                     type: array
                     items:
                       $ref: 'chat.yaml#/components/schemas/ReadState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/users/me/notification-settings:
+    get:
+      summary: '[proxy → chat-y-real-time] Preferencias de notificación del usuario'
+      description: >
+        SCRUM-77 y SCRUM-78. Igual que `/users/me/unread`, va a `chat` y no a
+        `identity`: es un literal más largo que `/api/v1/users/me`.
+      operationId: gatewayListNotificationSettings
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Ver chat.yaml → GET /users/me/notification-settings
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: 'chat.yaml#/components/schemas/NotificationSetting'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/users/me/notification-settings/servers/{serverId}:
+    put:
+      summary: '[proxy → chat-y-real-time] Guardar la preferencia de un servidor'
+      operationId: gatewayPutServerNotificationSetting
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'chat.yaml#/components/schemas/NotificationSettingRequest'
+      responses:
+        '200':
+          description: Ver chat.yaml → PUT /users/me/notification-settings/servers/{serverId}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'chat.yaml#/components/schemas/NotificationSetting'
+        '400':
+          description: UUID malformado o body inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      summary: '[proxy → chat-y-real-time] Volver al valor por defecto en un servidor'
+      operationId: gatewayDeleteServerNotificationSetting
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ServerId'
+      responses:
+        '204':
+          description: Ver chat.yaml → DELETE /users/me/notification-settings/servers/{serverId}
+        '400':
+          description: UUID malformado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+
+  /api/v1/users/me/notification-settings/channels/{channelId}:
+    put:
+      summary: '[proxy → chat-y-real-time] Guardar la preferencia de un canal'
+      operationId: gatewayPutChannelNotificationSetting
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: 'chat.yaml#/components/schemas/NotificationSettingRequest'
+      responses:
+        '200':
+          description: Ver chat.yaml → PUT /users/me/notification-settings/channels/{channelId}
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    $ref: 'chat.yaml#/components/schemas/NotificationSetting'
+        '400':
+          description: UUID malformado o body inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '429':
+          $ref: '#/components/responses/TooManyRequests'
+    delete:
+      summary: '[proxy → chat-y-real-time] Volver al valor por defecto en un canal'
+      operationId: gatewayDeleteChannelNotificationSetting
+      security:
+        - bearerAuth: []
+      parameters:
+        - $ref: '#/components/parameters/ChannelId'
+      responses:
+        '204':
+          description: Ver chat.yaml → DELETE /users/me/notification-settings/channels/{channelId}
+        '400':
+          description: UUID malformado.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '429':
@@ -1924,6 +2578,14 @@ components:
       schema:
         type: string
         format: uuid
+    Emoji:
+      in: path
+      name: emoji
+      required: true
+      schema:
+        type: string
+        maxLength: 32
+      description: Un emoji Unicode con percent-encoding (ver `Emoji` en chat.yaml).
     RoleId:
       in: path
       name: roleId

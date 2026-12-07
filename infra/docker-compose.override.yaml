@@ -10,6 +10,10 @@ services:
       UPSTREAM_IDENTITY_URL: http://identity-service:8001
       UPSTREAM_CHAT_URL: http://chat-service:8080
       UPSTREAM_COMMUNITY_URL: http://community-service:8000
+      # El gateway guarda acá los tickets de un solo uso del WebSocket (POST /ws-ticket);
+      # sin Redis responde 503. Es el Redis de identity: en AWS también usa el único que hay.
+      REDIS_HOST: identity-redis
+      REDIS_PORT: "6379"
     networks:
       - red-local
       - default
