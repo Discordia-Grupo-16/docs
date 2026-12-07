@@ -1,0 +1,19 @@
+flowchart LR
+    idn["<b>identity</b> · PostgreSQL<br/><br/>Usuario y perfil<br/>Sesión y refresh tokens<br/>2FA y códigos de recupero<br/>Recupero de contraseña<br/>Identidad de Google<br/>Suspensión de cuentas"]:::idn
+
+    com["<b>community</b> · PostgreSQL<br/><br/>Servidor, categoría y canal<br/>Miembro, rol y permisos<br/>Invitación, baneo y silencio<br/>Transferencia de propiedad<br/>Suspensión y baja de servidores"]:::com
+
+    subgraph chat["<b>chat-and-real-time</b> · MongoDB"]
+        direction TB
+        h1["Mensaje, edición y reacciones<br/>Estado de lectura y avisos<br/>Sala y sesión de voz"]:::dato
+        h4["<b>Proyección local de autorización</b><br/><i>una copia de lo que decide community,<br/>para no consultarle en cada mensaje</i>"]:::proy
+    end
+
+    com ==>|"eventos de membresía, canales, roles,<br/>permisos, silencios y baja de servidores"| h4
+    idn ==>|"suspensión de cuenta<br/>y cambio de perfil"| h1
+
+    classDef idn fill:#EEF0FB,stroke:#5B6EAE,color:#23272A,stroke-width:2px
+    classDef com fill:#f0fdf4,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef dato fill:#ffffff,stroke:#94a3b8,color:#1e293b,stroke-width:1.5px
+    classDef proy fill:#fef3c7,stroke:#b45309,color:#78350f,stroke-width:2px
+    style chat fill:#fff7ed,stroke:#c2410c,stroke-width:2px

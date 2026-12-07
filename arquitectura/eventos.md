@@ -95,6 +95,7 @@ Sobre ese exchange hay dos formas de declarar una cola, y **no son intercambiabl
 - **Cola por instancia** para `chat.membership.changed`, el relevo interno de membresías: la instancia que aplica un `member.joined` o `.left` a la proyección no sabe cuál tiene al usuario conectado, así que avisa a todas y cada una actualiza las suscripciones de sus propias conexiones.
 - **Cola por instancia** para `chat.read-state.updated` (SCRUM-76): la instancia que atiende el `PUT` de lectura no sabe en cuál está conectada la otra sesión del mismo usuario, así que avisa a todas y cada una empuja el frame a las conexiones de ese `userId` que tiene.
 - **Cola por instancia** para `chat.notification-settings.updated` (SCRUM-78), por el mismo motivo que `chat.read-state.updated`. Las menciones (SCRUM-47) no suman una cola: el frame `mention` sale del mismo consumidor por instancia de `chat.message.sent`.
+- **Cola por instancia** para `identity.incident.created` y `identity.incident.resolved` (SCRUM-92): cada instancia avisa a todos sus clientes WebSocket conectados para que vuelvan a pedir la lista de incidentes.
 
 **Riesgo a tener presente:** si `chat.message.sent` se declara por error como cola compartida, el mensaje le llega a una sola instancia — es decir, a una fracción de los usuarios conectados. No tira error, solo un cliente que nunca recibe nada, y es muy difícil de diagnosticar sin saber que la topología estaba mal desde el arranque. Por eso queda escrito acá y no solo en la cabeza de quien lo implementa.
 
@@ -102,37 +103,41 @@ Las reglas de ack, prefetch, backoff y dead-letter (sección anterior) aplican i
 
 ## Eventos
 
-| Evento | Publica | Consumen | Payload (`data`) | ADR / historia |
-|---|---|---|---|---|
-| `identity.user.registered` | `identity` | `metrics` (fan-out) | *A definir por `identity`* | Historia de registro — dueño `identity` |
+| Evento | Publica | Consumen | Payload (`data`) | ADR / historia                                                 |
+|---|---|---|---|----------------------------------------------------------------|
+| `identity.user.registered` | `identity` | `metrics` (fan-out) | *A definir por `identity`* | Historia de registro — dueño `identity`                        |
 | `community.server.created` | `community` | `chat` (avisos de UI, cola por instancia) ⁷, `metrics` (fan-out) | `{ serverId, name, ownerId }` ⁷ | Historia de creación de servidor — dueño `community`; ADR-0017 |
-| `community.server.updated` | `community` | `chat` (avisos de UI, cola por instancia) ⁷, `metrics` (fan-out) | `{ serverId, name }` | SCRUM-32; ADR-0017 |
-| `community.server.deleted` | `community` | `chat` (proyección; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId }` ¹² | SCRUM-84 (productor) y SCRUM-175 (consumidor); ADR-0017 |
-| `community.server.suspended` | `community` | `chat` (proyección: bloquea envíos y voz; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId }` ¹³ | SCRUM-86; ADR-0017 |
-| `community.server.reactivated` | `community` | `chat` (proyección: vuelve a habilitar envíos y voz; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹³ | SCRUM-86; ADR-0017 |
-| `community.channel.created` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ channelId, serverId, name, type }` ¹ | SCRUM-137; ADR-0017 |
-| `community.channel.updated` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ channelId, serverId, name, type }` ¹ ⁷ | SCRUM-137; ADR-0017 |
-| `community.channel.deleted` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ channelId, serverId }` ¹ ⁷ | SCRUM-137; ADR-0017 |
-| `community.member.joined` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, userId }` ¹ | SCRUM-137; ADR-0017 |
-| `community.member.left` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId, reason }` ¹ ³ | SCRUM-137, SCRUM-68, SCRUM-69; ADR-0017 |
-| `community.member.muted` | `community` | `chat` (proyección: rechaza enviar y editar; avisos de UI, cola por instancia ⁷), `chat` (permiso de publicar en la voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId, mutedUntil }` ¹⁴ | SCRUM-71; ADR-0017 |
-| `community.member.unmuted` | `community` | `chat` (proyección: vuelve a permitir enviar y editar; avisos de UI, cola por instancia ⁷), `chat` (permiso de publicar en la voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId }` ¹⁴ | SCRUM-71; ADR-0017 |
-| `community.member.permissions-changed` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, members: [{ userId, permissions, roleIds }] }` ⁴ | SCRUM-61, SCRUM-35, SCRUM-64, SCRUM-47; ADR-0017 |
-| `community.server.ownership-transferred` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, previousOwnerId, newOwnerId }` ⁸ | SCRUM-35; ADR-0017 |
-| `community.server.ownership-transfer-changed` | `community` | `chat` (avisos de UI, cola por instancia ⁷) | `{ serverId, fromUserId, toUserId }` ⁸ | SCRUM-35; ADR-0017 |
-| `community.role.deleted` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, roleId }` ¹¹ | SCRUM-64; ADR-0017 |
-| `community.server.roles-reordered` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹⁸ | SCRUM-65; ADR-0017 |
-| `chat.message.sent` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, createdAt, clientMessageId, attachments?, mentions: { userIds, roleIds, everyone }, mentionedUserIds }` ¹⁶ | SCRUM-41, SCRUM-47, SCRUM-48 |
-| `chat.message.updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, editedAt, mentions: { userIds, roleIds, everyone } }` ¹⁰ ¹⁶ | SCRUM-44, SCRUM-47 |
-| `chat.message.deleted` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, deletedAt }` ¹⁰ | SCRUM-45 |
-| `chat.message.reactions-updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia) | `{ messageId, channelId, serverId, reactions: [{ emoji, userIds }], reactionsVersion }` ¹⁵ | SCRUM-49 |
-| `chat.membership.changed` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ serverId, userId }` ² | SCRUM-146 |
-| `chat.voice.participants-changed` | `chat` | `chat` (fan-out a sockets, cola por instancia), `metrics` (fan-out) | `{ serverId, channelId, participants: [{ userId, joinedAt }], syncedAt }` | SCRUM-54; ADR-0017 |
-| `chat.read-state.updated` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ userId, states: [{ channelId, serverId, lastReadMessageId, lastReadAt }] }` ⁹ | SCRUM-75, SCRUM-76 |
-| `chat.notification-settings.updated` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ userId, setting: { scopeType, scopeId, serverId, level, muted, updatedAt } }` ¹⁷ | SCRUM-77, SCRUM-78 |
-| `identity.user.suspended` | `identity` | `chat` (cierre de sockets, cola por instancia), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ userId, suspendedBy }` ⁵ | SCRUM-81 |
-| `identity.user.reactivated` | `identity` | `metrics` (fan-out) | `{ userId, reactivatedBy }` ⁵ | SCRUM-82 |
-| `identity.user.profile-updated` | `identity` | `chat` (aviso a los clientes conectados, cola por instancia), `metrics` (fan-out) | `{ userId }` ⁶ | SCRUM-167 |
+| `community.server.updated` | `community` | `chat` (avisos de UI, cola por instancia) ⁷, `metrics` (fan-out) | `{ serverId, name }` | SCRUM-32; ADR-0017                                             |
+| `community.server.deleted` | `community` | `chat` (proyección; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId }` ¹² | SCRUM-84 (productor) y SCRUM-175 (consumidor); ADR-0017        |
+| `community.server.suspended` | `community` | `chat` (proyección: bloquea envíos y voz; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId }` ¹³ | SCRUM-86; ADR-0017                                             |
+| `community.server.reactivated` | `community` | `chat` (proyección: vuelve a habilitar envíos y voz; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹³ | SCRUM-86; ADR-0017                                             |
+| `community.channel.created` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ channelId, serverId, name, type }` ¹ | SCRUM-137; ADR-0017                                            |
+| `community.channel.updated` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ channelId, serverId, name, type }` ¹ ⁷ | SCRUM-137; ADR-0017                                            |
+| `community.channel.deleted` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ channelId, serverId }` ¹ ⁷ | SCRUM-137; ADR-0017                                            |
+| `community.member.joined` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, userId }` ¹ | SCRUM-137; ADR-0017                                            |
+| `community.member.left` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId, reason }` ¹ ³ | SCRUM-137, SCRUM-68, SCRUM-69; ADR-0017                        |
+| `community.member.muted` | `community` | `chat` (proyección: rechaza enviar y editar; avisos de UI, cola por instancia ⁷), `chat` (permiso de publicar en la voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId, mutedUntil }` ¹⁴ | SCRUM-71; ADR-0017                                             |
+| `community.member.unmuted` | `community` | `chat` (proyección: vuelve a permitir enviar y editar; avisos de UI, cola por instancia ⁷), `chat` (permiso de publicar en la voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, userId }` ¹⁴ | SCRUM-71; ADR-0017                                             |
+| `community.member.permissions-changed` | `community` | `chat` (proyección de autorización; avisos de UI, cola por instancia ⁷), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ serverId, members: [{ userId, permissions, roleIds }] }` ⁴ | SCRUM-61, SCRUM-35, SCRUM-64, SCRUM-47; ADR-0017               |
+| `community.server.ownership-transferred` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, previousOwnerId, newOwnerId }` ⁸ | SCRUM-35; ADR-0017                                             |
+| `community.server.ownership-transfer-changed` | `community` | `chat` (avisos de UI, cola por instancia ⁷) | `{ serverId, fromUserId, toUserId }` ⁸ | SCRUM-35; ADR-0017                                             |
+| `community.role.deleted` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId, roleId }` ¹¹ | SCRUM-64; ADR-0017                                             |
+| `community.server.roles-reordered` | `community` | `chat` (avisos de UI, cola por instancia ⁷), `metrics` (fan-out) | `{ serverId }` ¹⁸ | SCRUM-65; ADR-0017                                             |
+| `community.banned-word.created` | `community` | `metrics` (fan-out) | `{ serverId, wordId, word }` ¹⁹ | SCRUM-74 Filtro de palabras prohibidas                         |
+| `community.banned-word.deleted` | `community` | `metrics` (fan-out) | `{ serverId, wordId, word }` ¹⁹ | SCRUM-74 Filtro de palabras prohibidas                         |
+| `chat.message.sent` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, createdAt, clientMessageId, attachments?, mentions: { userIds, roleIds, everyone }, mentionedUserIds }` ¹⁶ | SCRUM-41, SCRUM-47, SCRUM-48                                   |
+| `chat.message.updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, authorId, content, editedAt, mentions: { userIds, roleIds, everyone } }` ¹⁰ ¹⁶ | SCRUM-44, SCRUM-47                                             |
+| `chat.message.deleted` | `chat` | `chat` (fan-out multiinstancia, cola por instancia), `metrics` (fan-out) | `{ messageId, channelId, serverId, deletedAt }` ¹⁰ | SCRUM-45                                                       |
+| `chat.message.reactions-updated` | `chat` | `chat` (fan-out multiinstancia, cola por instancia) | `{ messageId, channelId, serverId, reactions: [{ emoji, userIds }], reactionsVersion }` ¹⁵ | SCRUM-49                                                       |
+| `chat.membership.changed` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ serverId, userId }` ² | SCRUM-146                                                      |
+| `chat.voice.participants-changed` | `chat` | `chat` (fan-out a sockets, cola por instancia), `metrics` (fan-out) | `{ serverId, channelId, participants: [{ userId, joinedAt }], syncedAt }` | SCRUM-54; ADR-0017                                             |
+| `chat.read-state.updated` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ userId, states: [{ channelId, serverId, lastReadMessageId, lastReadAt }] }` ⁹ | SCRUM-75, SCRUM-76                                             |
+| `chat.notification-settings.updated` | `chat` | `chat` (relevo entre instancias, cola por instancia) | `{ userId, setting: { scopeType, scopeId, serverId, level, muted, updatedAt } }` ¹⁷ | SCRUM-77, SCRUM-78                                             |
+| `identity.user.suspended` | `identity` | `chat` (cierre de sockets, cola por instancia), `chat` (corte de voz, cola compartida `chat.voice-access`), `metrics` (fan-out) | `{ userId, suspendedBy }` ⁵ | SCRUM-81                                                       |
+| `identity.user.reactivated` | `identity` | `metrics` (fan-out) | `{ userId, reactivatedBy }` ⁵ | SCRUM-82                                                       |
+| `identity.user.profile-updated` | `identity` | `chat` (aviso a los clientes conectados, cola por instancia), `metrics` (fan-out) | `{ userId }` ⁶ | SCRUM-167                                                      |
+| `identity.incident.created` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ²⁰ | SCRUM-92                                                       |
+| `identity.incident.resolved` | `identity` | `chat` (invalidación a todos los clientes conectados, cola por instancia ⁷), `metrics` (fan-out) | `{ incident_id }` ²⁰ | SCRUM-92                                                       |
 
 ¹ Payload de los cinco eventos de `community` propuesto por `chat`, que es quien primero los necesita (proyección local de autorización). Es una propuesta, no el contrato: el dueño de `community` la confirma o la reemplaza en la historia que implementa cada evento y actualiza esta tabla en ese PR. Para el CP1 solo son obligatorios `member.joined` y `channel.created` (la demo depende de ellos); `chat` ya consume también `member.left` y `channel.deleted`, y se catalogan todos ahora para que el nombre y el payload no cambien cuando se implementen. `channel.updated` no lo consume la **proyección** de `chat`: el nombre y el tipo de un canal no cambian quién puede escribir en él (la regla del CP1 es que ser miembro del servidor habilita todos sus canales), así que esa cola ni siquiera se bindea a ese evento. Lo que sí lo consume es la cola de avisos de UI (nota ⁷), que no usa la proyección.
 
@@ -287,6 +292,12 @@ Y las que agrega `roleIds` (SCRUM-47):
 
 ¹⁸ **Reorden de la jerarquía de roles** (SCRUM-65). Se publica **después del commit** y **solo si el orden cambió**: pedir el orden que ya hay responde `200` sin publicar. No va acompañado de `community.member.permissions-changed`, porque el permiso efectivo es el OR de los roles y no depende del orden ([ADR-0011](../adr/0011-roles-y-permisos-en-community.md)): nadie gana ni pierde canales ni voz. El payload es solo el `serverId`, sin el orden: quien lo recibe relee la lista de roles y la de miembros por HTTP.
    - **Idempotencia:** igual que los avisos de la nota ⁷, un duplicado solo repite una relectura.
+
+¹⁹ **Palabras baneadas.** `community.banned-word.created` y `community.banned-word.deleted` llevan `{ serverId, wordId, word }`. Se publican después de confirmar la creación o eliminación. Banear una palabra que ya existe en el servidor es idempotente: devuelve el registro existente y no publica otro evento. El evento de eliminación se publica solo cuando se elimina un registro existente.
+
+²⁰ **Incidentes** (SCRUM-92). `identity.incident.created` se publica después de guardar un incidente nuevo; `identity.incident.resolved`, después de guardar su resolución. Ambos llevan `{ incident_id }`.
+   - **Aviso de UI:** cada instancia de `chat` convierte ambos eventos en un `invalidate` con `resources: ["incidents"]` y lo envía a todas sus conexiones WebSocket abiertas. No depende de pertenecer a un servidor ni lleva `serverId`.
+   - **Idempotencia:** un duplicado solo repite el aviso y provoca una relectura; no hay estado que mantener.
 
 ## Nota sobre los dos lenguajes
 

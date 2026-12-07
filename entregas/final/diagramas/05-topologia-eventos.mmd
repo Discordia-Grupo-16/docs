@@ -1,0 +1,46 @@
+flowchart LR
+    idn["<b>identity</b>"]:::prod
+    com["<b>community</b>"]:::prod
+    chatp["<b>chat</b><br/>(cualquier instancia)"]:::prod
+
+    ex{{"<b>discordia.events</b><br/>exchange topic · durable<br/>routing key = tipo del evento"}}:::bus
+
+    subgraph comp["Colas compartidas: cada evento lo procesa UNA réplica"]
+        direction TB
+        q1["chat.community-projection<br/><i>proyección de autorización</i>"]:::cola
+        q2["chat.voice-access<br/><i>cortes de voz y permisos de publicar</i>"]:::cola
+    end
+
+    subgraph inst["Colas por instancia: cada instancia recibe TODOS los eventos"]
+        direction TB
+        qa["cola exclusiva de la instancia A<br/><i>mensajes · reacciones · participantes de voz<br/>avisos de UI · suspensiones · relevos</i>"]:::cola
+        qb["cola exclusiva de la instancia B<br/><i>(la misma lista)</i>"]:::cola
+    end
+
+    dlq[["DLQ<br/>tras agotar los reintentos"]]:::dlq
+
+    consumo["chat · una réplica<br/>actualiza Mongo"]:::cons
+    a["chat · instancia A<br/>reenvía a sus sockets"]:::cons
+    b["chat · instancia B<br/>reenvía a sus sockets"]:::cons
+
+    idn --> ex
+    com --> ex
+    chatp --> ex
+    ex --> q1
+    ex --> q2
+    ex --> qa
+    ex --> qb
+    q1 --> consumo
+    q2 --> consumo
+    qa --> a
+    qb --> b
+    q1 -. "reintento con backoff" .-> dlq
+    q2 -.-> dlq
+
+    classDef prod fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef bus fill:#E3E7F8,stroke:#7289DA,color:#23272A,stroke-width:3px
+    classDef cola fill:#ffffff,stroke:#7289DA,color:#23272A,stroke-width:1.5px
+    classDef cons fill:#fff7ed,stroke:#c2410c,color:#7c2d12,stroke-width:2px
+    classDef dlq fill:#fee2e2,stroke:#b91c1c,color:#7f1d1d,stroke-width:2px
+    style comp fill:#F5F6FD,stroke:#C4CCEF
+    style inst fill:#F5F6FD,stroke:#C4CCEF

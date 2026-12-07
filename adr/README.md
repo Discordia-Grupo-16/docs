@@ -19,13 +19,14 @@ Si agregás un ADR, agregá el renglón acá en el mismo PR.
 | [ADR-0009](0009-gateway-proxy-sincronico-para-requests-del-cliente.md) | El gateway resuelve las requests del cliente como proxy sincrónico | Aceptado | 2026-09-19 |
 | [ADR-0010](0010-revocacion-de-tokens-con-redis.md) | Revocación de tokens JWT con Redis | Aceptado | 2026-09-24 |
 | [ADR-0011](0011-roles-y-permisos-en-community.md) | Roles y permisos en `community`, con un bitmask propagado por evento | Aceptado | 2026-10-05 |
-| [ADR-0012](0012-permisos-por-canal.md) | Permisos por canal, como excepción sobre el modelo del ADR-0011 | Propuesto | 2026-10-10 |
+| [ADR-0012](0012-permisos-por-canal.md) | Permisos por canal, como excepción sobre el modelo del ADR-0011 | Aceptado | 2026-11-16 |
 | [ADR-0013](0013-reduccion-de-costos-en-red.md) | Reducción de costos en red | Aceptado | 2026-10-16 |
 | [ADR-0014](0014-despliegue-de-bases-de-datos.md) | Despliegue de bases de datos stateful en ECS Fargate | Aceptado | 2026-10-16 |
 | [ADR-0015](0015-gestion-de-configuracion.md) | Gestión Híbrida de Secretos (SSM) y Configuraciones (S3) | Aceptado | 2026-10-16 |
 | [ADR-0017](0017-eventos-de-ui-por-el-websocket.md) | Eventos de UI por el WebSocket de `chat`, en lugar del polling del front | Reemplazado parcialmente por [ADR-0019](0019-suscripcion-a-avisos-separada-de-mensajes.md) | 2026-11-01 |
 | [ADR-0018](0018-recupero-segundo-factor-y-ticket-del-websocket.md) | Recupero de contraseña, segundo factor y ticket de un solo uso del WebSocket | Aceptado | 2026-11-07 |
 | [ADR-0019](0019-suscripcion-a-avisos-separada-de-mensajes.md) | Suscripción a avisos separada de la de mensajes en `chat` | Aceptado | 2026-11-12 |
+| [ADR-0020](0020-silenciado-no-publica-la-camara.md) | Un miembro silenciado por un moderador tampoco publica la cámara | Aceptado | 2026-11-28 |
 
 ## De servicio (referencia)
 

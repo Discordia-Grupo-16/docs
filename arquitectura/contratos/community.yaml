@@ -774,6 +774,148 @@ paths:
               schema:
                 $ref: '#/components/schemas/ErrorResponse'
 
+  /banned_words:
+    post:
+      summary: Banear una palabra en un servidor
+      description: >
+        Agrega una palabra a la lista de palabras baneadas del servidor
+        indicado en `server_id`. Requiere `MODERATE_MEMBERS`. Publica
+        `community.banned-word.created` después de guardar el cambio.
+      operationId: createBannedWord
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BanWordRequest'
+      responses:
+        '201':
+          description: Palabra agregada a la lista de baneadas.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannedWordEnvelope'
+        '403':
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: El servidor no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: Request inválida; la palabra, normalizada, debe tener entre 1 y 20 caracteres.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+    get:
+      summary: Listar las palabras baneadas de un servidor
+      description: >
+        Devuelve la lista paginada de palabras baneadas del `server_id`
+        indicado. Requiere `MODERATE_MEMBERS`. `limit` admite valores de 1 a
+        100 y por defecto es 20; `offset` debe ser mayor o igual a cero y
+        por defecto es 0.
+      operationId: listBannedWords
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: limit
+          required: false
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - in: query
+          name: offset
+          required: false
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: Página de palabras baneadas y metadatos de paginación.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BannedWordListResponse'
+        '403':
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: El servidor no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: UUID o parámetros de paginación inválidos.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
+  /banned_words/{word_id}:
+    delete:
+      summary: Desbanear una palabra
+      description: >
+        Elimina la palabra baneada identificada por `word_id` del servidor
+        indicado en `server_id`. Requiere `MODERATE_MEMBERS`. Publica
+        `community.banned-word.deleted` después de guardar el cambio.
+      operationId: deleteBannedWord
+      parameters:
+        - $ref: '#/components/parameters/XUserId'
+        - in: path
+          name: word_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - in: query
+          name: server_id
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '204':
+          description: Palabra eliminada de la lista de baneadas.
+        '403':
+          description: El usuario no tiene `MODERATE_MEMBERS` en el servidor.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: El servidor o la palabra baneada no existe.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: UUID inválido.
+          content:
+            application/problem+json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+
   /servers/{serverId}/mutes/{userId}:
     put:
       summary: Silenciar temporalmente a un miembro del servidor
@@ -2941,11 +3083,57 @@ components:
       properties:
         total:
           type: integer
-          description: Cantidad de servidores que cumplen los filtros, sin paginar.
+          description: Cantidad total de recursos que cumplen los filtros, sin paginar.
         limit:
           type: integer
         offset:
           type: integer
+
+    BanWordRequest:
+      type: object
+      required: [server_id, word]
+      properties:
+        server_id:
+          type: string
+          format: uuid
+        word:
+          type: string
+          minLength: 1
+          maxLength: 20
+          description: Se quitan espacios extremos, se convierte a minúsculas y se eliminan tildes antes de validar.
+
+    BannedWord:
+      type: object
+      required: [id, server_id, word]
+      properties:
+        id:
+          type: string
+          format: uuid
+        server_id:
+          type: string
+          format: uuid
+        word:
+          type: string
+          maxLength: 20
+          description: Palabra normalizada a minúsculas y sin tildes.
+
+    BannedWordEnvelope:
+      type: object
+      required: [data]
+      properties:
+        data:
+          $ref: '#/components/schemas/BannedWord'
+
+    BannedWordListResponse:
+      type: object
+      required: [data, meta]
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/BannedWord'
+        meta:
+          $ref: '#/components/schemas/PaginationMeta'
 
     Category:
       description: >
