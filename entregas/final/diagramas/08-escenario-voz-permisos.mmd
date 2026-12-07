@@ -1,0 +1,27 @@
+sequenceDiagram
+    autonumber
+    participant C as Cliente
+    participant G as API Gateway
+    participant H as chat
+    participant L as LiveKit Cloud
+    participant Q as RabbitMQ
+    participant S as community
+
+    C->>G: POST /channels/{id}/voice-tokens
+    G->>H: proxy
+    Note over G,H: autoriza con la proyección local:<br/>VIEW_CHANNEL y CONNECT
+    H-->>C: token de sala (vence en 10 minutos) y URL de LiveKit
+    C->>L: audio y video directo por WebRTC, sin pasar por nuestros servicios
+
+    L->>G: webhook participant_joined (firmado)
+    G->>H: proxy
+    Note over G,H: relee la sala y guarda la foto de participantes
+    H->>Q: chat.voice.participants-changed
+    Q-->>C: cada instancia avisa a los clientes del servidor<br/>(frame voice-participants.updated)
+
+    Note over S,Q: más tarde, alguien le quita CONNECT o banea a esa persona
+    S->>Q: guarda el cambio en PostgreSQL y publica community.member.permissions-changed, después del commit
+    Q->>H: cola chat.voice-access
+    H->>L: corta la sesión de esa persona en la sala
+    Q->>H: cola chat.community-projection
+    Note over G,H: actualiza la proyección:<br/>los próximos tokens se rechazan

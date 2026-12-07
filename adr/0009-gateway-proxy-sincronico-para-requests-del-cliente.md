@@ -137,6 +137,7 @@ La consigna pide justificar cada comunicación sincrónica. Las 19 operaciones H
 | `GET /api/v1/servers/{serverId}/report-summary` | sí — lectura, `403` sin `MODERATE_MEMBERS` | — | |
 | `POST /api/v1/servers/{serverId}/report-reviews` | sí — `204`; `403` y `422` | `community.report.reviewed` (si cambió algo) | `chat`, `metrics` |
 | `GET /api/v1/servers/{serverId}/report-snapshots` | sí — lectura en `chat`, `403` sin el bit en la proyección | — | |
+| `PUT /api/v1/servers/{serverId}/roles/order` | sí — `200` con la lista y el `ETag`, idempotente; `403`, `404`, `412`, `422` y `428` | `community.server.roles-reordered` (solo si el orden cambió) | `chat`, `metrics` |
 | `GET /api/v1/channels/{channelId}/messages` | sí — lectura del historial | — | |
 | `POST /api/v1/channels/{channelId}/voice-tokens` | sí — `200` con el token; `403`, `404` y `422` se deciden contra la proyección de `chat` | — | |
 | `GET /api/v1/channels/{channelId}/ws` | no aplica — transporte de larga duración, [ADR-0008](0008-proxy-websocket-como-excepcion-al-adr-0002.md) | `chat.message.sent` | `chat` (fan-out), `metrics` |

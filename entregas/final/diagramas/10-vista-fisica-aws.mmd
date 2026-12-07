@@ -1,0 +1,58 @@
+flowchart TB
+    user(["Navegador y app móvil"]):::persona
+    vercel["<b>Vercel</b><br/>web y backoffice<br/>(archivos estáticos)"]:::externo
+    livekit["<b>LiveKit Cloud</b><br/>audio y video<br/>chat le pide salas y recibe webhooks"]:::externo
+    gha["<b>GitHub Actions</b><br/>despliega por OIDC,<br/>sin credenciales guardadas"]:::externo
+
+    subgraph aws["AWS · us-east-1 · VPC con subredes públicas"]
+        alb["<b>Application Load Balancer</b><br/>HTTPS 443 con certificado ACM<br/>HTTP 80 redirige a HTTPS<br/>health check en /readyz"]:::edge
+
+        subgraph ecs["ECS Fargate · discordia-cluster"]
+            direction TB
+            subgraph apps["Aplicaciones · autoescalado al 70% de CPU"]
+                direction LR
+                gw["<b>api-gateway</b><br/>1 a 3 tareas"]:::app
+                idn["<b>identity</b><br/>1 a 3 tareas"]:::app
+                com["<b>community</b><br/>1 a 3 tareas"]:::app
+                chat["<b>chat</b><br/>2 a 5 tareas"]:::app
+            end
+            subgraph estado["Con estado · sin disco persistente (ADR-0014)"]
+                direction LR
+                pgi[("PostgreSQL<br/>identity")]:::datos
+                pgc[("PostgreSQL<br/>community")]:::datos
+                mongo[("MongoDB")]:::datos
+                redis[("Redis")]:::datos
+                mq{{"RabbitMQ"}}:::bus
+            end
+        end
+
+        ecr["<b>ECR</b><br/>imágenes"]:::apoyo
+        ssm["<b>SSM Parameter Store</b><br/>secretos"]:::apoyo
+        s3["<b>S3</b><br/>archivo .env de cada servicio"]:::apoyo
+        cw["<b>CloudWatch Logs</b><br/>logs estructurados"]:::apoyo
+    end
+
+    user -->|"HTTPS"| vercel
+    user -->|"HTTPS y WSS"| alb
+    user -. "WebRTC" .-> livekit
+    alb -->|"puerto 8080"| gw
+    gw --> idn
+    gw --> com
+    gw --> chat
+    gha -->|"push de imagen<br/>y redeploy"| ecr
+    ecr -.-> apps
+    ssm -.->|"secretos al arrancar"| apps
+    s3 -.->|"configuración al arrancar"| apps
+    apps -.-> cw
+
+    classDef persona fill:#E3E5E8,stroke:#4F545C,color:#23272A,stroke-width:2px
+    classDef externo fill:#fff1f2,stroke:#be123c,color:#881337,stroke-dasharray:5 4,stroke-width:1.5px
+    classDef edge fill:#fef3c7,stroke:#b45309,color:#78350f,stroke-width:2.5px
+    classDef app fill:#dcfce7,stroke:#15803d,color:#14532d,stroke-width:2px
+    classDef datos fill:#f1f5f9,stroke:#475569,color:#1e293b,stroke-width:1.5px
+    classDef bus fill:#E3E7F8,stroke:#7289DA,color:#23272A,stroke-width:2px
+    classDef apoyo fill:#ffffff,stroke:#94a3b8,color:#334155,stroke-width:1.5px
+    style aws fill:#fffbeb,stroke:#fcd34d
+    style ecs fill:#fefce8,stroke:#fde68a
+    style apps fill:#f0fdf4,stroke:#86efac
+    style estado fill:#f8fafc,stroke:#cbd5e1
